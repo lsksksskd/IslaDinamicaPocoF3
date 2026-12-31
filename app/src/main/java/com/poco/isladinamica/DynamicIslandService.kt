@@ -1,21 +1,15 @@
 package com.poco.isladinamica
 
 import android.accessibilityservice.AccessibilityService
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
-import androidx.core.app.NotificationCompat
-
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
-import androidx.core.app.NotificationCompat
-
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.transition.ChangeBounds
@@ -32,6 +26,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 
 class DynamicIslandService : AccessibilityService() {
 
@@ -122,7 +117,6 @@ class DynamicIslandService : AccessibilityService() {
         btnNext.setOnClickListener {
             IslandNotificationListener.activeController?.transportControls?.skipToNext()
         }
-
 
         startKeepAliveNotification()
         islandView.visibility = View.GONE
@@ -260,9 +254,7 @@ class DynamicIslandService : AccessibilityService() {
             waveContainer.visibility = View.VISIBLE
             setWaveState(isMusicPlaying)
         } else {
-    
-        startKeepAliveNotification()
-        islandView.visibility = View.GONE
+            islandView.visibility = View.GONE
         }
     }
 
@@ -270,7 +262,6 @@ class DynamicIslandService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
-
 
     private fun startKeepAliveNotification() {
         val channelId = "island_keep_alive"
@@ -289,7 +280,7 @@ class DynamicIslandService : AccessibilityService() {
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(1001, notif, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            startForeground(1001, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
             startForeground(1001, notif)
         }
