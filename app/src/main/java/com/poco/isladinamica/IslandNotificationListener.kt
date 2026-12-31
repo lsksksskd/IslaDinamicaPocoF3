@@ -3,10 +3,13 @@ package com.poco.isladinamica
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -93,19 +96,35 @@ class IslandNotificationListener : NotificationListenerService() {
             return
         }
 
-        // Ignorar resúmenes agrupados ("2 mensajes nuevos")
         if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if ((notif.flags and Notification.FLAG_ONGOING_EVENT) != 0) return
 
         val extras = notif.extras
-        var title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        var text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        var title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: return
+        var text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
             ?: ""
 
-        if (title.isBlank() || title == "[...]") return
-        if (text == "[...]") text = ""
+        // Filtrar notificaciones fantasma o de resumen de WhatsApp
+        val cleanTitle = title.replace(" ", "")
+        if (title.isBlank() || cleanTitle == "[...]" || cleanTitle == "WhatsApp") return
+        if (text.startsWith("Mensajes nuevos en") || text.contains("Buscando mensajes")) return
 
-        DynamicIslandService.instance?.showNotification(pkg, title, text)
+        // Extraer avatar/icono grande de la notificación si existe
+        var avatar: Bitmap? = null
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val largeIcon = notif.getLargeIcon()
+                if (largeIcon != null) {
+                    val drawable = largeIcon.loadDrawable(this)
+                    if (drawable is android.graphics.drawable.BitmapDrawable) {
+                        avatar = drawable.bitmap
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        DynamicIslandService.instance?.showNotification(pkg, title, text, avatar)
     }
 
     override fun onDestroy() {

@@ -214,13 +214,22 @@ class DynamicIslandService : AccessibilityService() {
         )
     }
 
-    fun showNotification(pkg: String, title: String, text: String) {
+    fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null) {
         handler.post {
             showingNotification = true
             setWaveState(false)
             islandView.visibility = View.VISIBLE
             activeClickPkg = pkg
-            try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg)) } catch (_: Exception) {}
+            ivIcon.setImageDrawable(null)
+            if (avatar != null) {
+                ivIcon.setImageBitmap(avatar)
+            } else {
+                try {
+                    ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg))
+                } catch (_: Exception) {
+                    ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+                }
+            }
             tvTitle.text = title
             tvText.text = text
             expandIsland(isMusicCard = false)
