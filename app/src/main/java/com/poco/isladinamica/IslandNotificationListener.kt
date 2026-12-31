@@ -4,7 +4,6 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -91,27 +90,37 @@ class IslandNotificationListener : NotificationListenerService() {
 
         if (notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
             val component = ComponentName(this, IslandNotificationListener::class.java)
-            try {
-                bindBestController(mediaSessionManager.getActiveSessions(component))
-            } catch (_: Exception) {}
+            try { bindBestController(mediaSessionManager.getActiveSessions(component)) } catch (_: Exception) {}
             return
         }
 
         if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-        if ((notif.flags and Notification.FLAG_ONGOING_EVENT) != 0) return
 
         val extras = notif.extras
-        var title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: return
         var text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
             ?: ""
 
-        // Filtrar notificaciones fantasma o de resumen de WhatsApp
         val cleanTitle = title.replace(" ", "")
         if (title.isBlank() || cleanTitle == "[...]" || cleanTitle == "WhatsApp") return
         if (text.startsWith("Mensajes nuevos en") || text.contains("Buscando mensajes")) return
+        if (text == "[...]") text = ""
 
-        // Extraer avatar/icono grande de la notificación si existe
+        val isOngoing = (notif.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        val category = notif.category ?: ""
+
+        // Detectar Live Activities en segundo plano (Mapas, Llamadas, Temporizadores, Grabación, Transferencias)
+        val isLiveActivity = isOngoing ||
+                category == Notification.CATEGORY_CALL ||
+                category == Notification.CATEGORY_NAVIGATION ||
+                category == Notification.CATEGORY_ALARM ||
+                category == Notification.CATEGORY_PROGRESS ||
+                pkg.contains("maps") || pkg.contains("waze") ||
+                pkg.contains("dialer") || pkg.contains("telecom") ||
+                pkg.contains("clock") || pkg.contains("deskclock") ||
+                pkg.contains("soundrecorder") || pkg.contains("screenrecorder")
+
         var avatar: Bitmap? = null
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -125,10 +134,23 @@ class IslandNotificationListener : NotificationListenerService() {
             }
         } catch (_: Exception) {}
 
-        DynamicIslandService.instance?.showNotification(pkg, title, text, avatar, notif.contentIntent, sbn.key)
+        val progress = extras.getInt(Notification.EXTRA_PROGRESS, -1)
+        val maxProgress = extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1)
+        val progressPct = if (progress >= 0 && maxProgress > 0) (progress * 100) / maxProgress else -1
+
+        DynamicIslandService.instance?.showNotification(
+            pkg = pkg,
+            title = title,
+            text = text,
+            avatar = avatar,
+            contentIntent = notif.contentIntent,
+            key = sbn.key,
+            isLiveActivity = isLiveActivity,
+            progressPct = progressPct
+        )
 
         val prefs = getSharedPreferences("island_prefs", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("hide_system_notifs", true)) {
+        if (!isLiveActivity && prefs.getBoolean("hide_system_notifs", true)) {
             try {
                 selfCanceledKeys.add(sbn.key)
                 cancelNotification(sbn.key)

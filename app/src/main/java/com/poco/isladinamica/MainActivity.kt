@@ -41,17 +41,31 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnBluetooth).setOnClickListener {
+            val perms = mutableListOf(Manifest.permission.CAMERA)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 101)
-            } else {
-                Toast.makeText(this, "No requiere permiso extra en esta versión", Toast.LENGTH_SHORT).show()
+                perms.add(Manifest.permission.BLUETOOTH_CONNECT)
             }
+            ActivityCompat.requestPermissions(this, perms.toTypedArray(), 101)
         }
 
         val switchHide = findViewById<Switch>(R.id.switchHideSystem)
         switchHide.isChecked = prefs.getBoolean("hide_system_notifs", true)
         switchHide.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean("hide_system_notifs", isChecked).apply()
+        }
+
+        val switchGlass = findViewById<Switch>(R.id.switchLiquidGlass)
+        switchGlass.isChecked = prefs.getBoolean("liquid_glass", true)
+        switchGlass.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("liquid_glass", isChecked).apply()
+            DynamicIslandService.instance?.applyThemeStyle()
+        }
+
+        val switchDuo = findViewById<Switch>(R.id.switchDuoRight)
+        switchDuo.isChecked = prefs.getBoolean("duo_right", false)
+        switchDuo.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("duo_right", isChecked).apply()
+            DynamicIslandService.instance?.applyLayoutPosition()
         }
 
         val tvPosY = findViewById<TextView>(R.id.tvPosY)
@@ -64,7 +78,7 @@ class MainActivity : AppCompatActivity() {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 tvPosY.text = "Posición Vertical (Y): $progress px"
                 prefs.edit().putInt("pos_y", progress).apply()
-                DynamicIslandService.instance?.updateVerticalPosition(progress)
+                DynamicIslandService.instance?.applyLayoutPosition()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}

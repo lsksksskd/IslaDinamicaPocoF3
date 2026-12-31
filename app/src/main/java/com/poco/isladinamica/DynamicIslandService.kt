@@ -3,8 +3,8 @@ package com.poco.isladinamica
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
-import android.app.PendingIntent
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -16,14 +16,19 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
+import android.nfc.NfcAdapter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.text.TextUtils
 import android.transition.ChangeBounds
 import android.transition.Fade
@@ -57,7 +62,8 @@ data class SavedNotif(
     val avatar: Bitmap?,
     val time: String,
     val contentIntent: PendingIntent? = null,
-    val key: String? = null
+    val key: String? = null,
+    val isLiveActivity: Boolean = false
 )
 
 class DynamicIslandService : AccessibilityService() {
@@ -73,12 +79,16 @@ class DynamicIslandService : AccessibilityService() {
     private lateinit var container: LinearLayout
     private lateinit var secondaryBubble: FrameLayout
     private lateinit var ivSecondaryIcon: ImageView
+    private lateinit var tertiaryBubble: FrameLayout
+    private lateinit var ivTertiaryIcon: ImageView
     private lateinit var topRow: LinearLayout
     private lateinit var cameraSpacer: View
     private lateinit var tvMiniBadge: TextView
+    private lateinit var privacyDot: View
     private lateinit var waveContainer: LinearLayout
     private lateinit var expandedWaveContainer: LinearLayout
     private lateinit var textContainer: LinearLayout
+    private lateinit var btnAiAssistant: ImageButton
     private lateinit var progressRow: LinearLayout
     private lateinit var tvElapsed: TextView
     private lateinit var musicProgress: ProgressBar
@@ -115,8 +125,14 @@ class DynamicIslandService : AccessibilityService() {
     private var activeNotifKey: String? = null
     private var waveTick = 0.0
     private var touchStartY = 0f
+    private var touchDownTime = 0L
     private var wasCharging = false
     private var lastRingerMode = -1
+    private var isTorchOn = false
+    private var torchCameraId: String? = null
+    private var isCameraInUse = false
+    private var isMicInUse = false
+    private var activityCycleIndex = 0
 
     private val collapseRunnable = Runnable { collapseIsland() }
 
@@ -128,25 +144,12 @@ class DynamicIslandService : AccessibilityService() {
                     val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
                     val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
                     val pct = (level * 100) / scale
-                    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                            status == BatteryManager.BATTERY_STATUS_FULL
+                    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
 
                     if (isCharging && !wasCharging) {
-                        showSystemEvent(
-                            iconRes = android.R.drawable.ic_lock_idle_charging,
-                            title = if (pct >= 100) "Batería completa" else "Cargando POCO F3",
-                            subtitle = "Nivel actual: $pct%",
-                            badge = "$pct%",
-                            accentColor = Color.parseColor("#30D158")
-                        )
+                        showSystemEvent(android.R.drawable.ic_lock_idle_charging, if (pct >= 100) "Batería completa" else "Cargando POCO F3", "Nivel actual: $pct%", "$pct%", Color.parseColor("#30D158"))
                     } else if (!isCharging && pct == 20 && wasCharging) {
-                        showSystemEvent(
-                            iconRes = android.R.drawable.ic_dialog_alert,
-                            title = "Batería baja",
-                            subtitle = "Queda $pct% de batería",
-                            badge = "$pct%",
-                            accentColor = Color.parseColor("#FF9F0A")
-                        )
+                        showSystemEvent(android.R.drawable.ic_dialog_alert, "Batería baja", "Queda $pct% de batería", "$pct%", Color.parseColor("#FF9F0A"))
                     }
                     wasCharging = isCharging
                 }
@@ -155,46 +158,37 @@ class DynamicIslandService : AccessibilityService() {
                     val mode = am.ringerMode
                     if (lastRingerMode != -1 && mode != lastRingerMode) {
                         when (mode) {
-                            AudioManager.RINGER_MODE_SILENT -> showSystemEvent(
-                                android.R.drawable.ic_lock_silent_mode,
-                                "Modo Silencio",
-                                "Notificaciones silenciadas",
-                                "Silencio",
-                                Color.parseColor("#FF453A")
-                            )
-                            AudioManager.RINGER_MODE_VIBRATE -> showSystemEvent(
-                                android.R.drawable.ic_lock_silent_mode,
-                                "Modo Vibración",
-                                "Vibración activada",
-                                "Vibrar",
-                                Color.parseColor("#FF9F0A")
-                            )
-                            AudioManager.RINGER_MODE_NORMAL -> showSystemEvent(
-                                android.R.drawable.ic_lock_silent_mode_off,
-                                "Modo Timbre",
-                                "Sonido activado",
-                                "Sonido",
-                                Color.parseColor("#FFFFFF")
-                            )
+                            AudioManager.RINGER_MODE_SILENT -> showSystemEvent(android.R.drawable.ic_lock_silent_mode, "Modo Silencio", "Notificaciones silenciadas", "Silencio", Color.parseColor("#FF453A"))
+                            AudioManager.RINGER_MODE_VIBRATE -> showSystemEvent(android.R.drawable.ic_lock_silent_mode, "Modo Vibración", "Vibración activada", "Vibrar", Color.parseColor("#FF9F0A"))
+                            AudioManager.RINGER_MODE_NORMAL -> showSystemEvent(android.R.drawable.ic_lock_silent_mode_off, "Modo Timbre", "Sonido activado", "Sonido", Color.parseColor("#FFFFFF"))
                         }
                     }
                     lastRingerMode = mode
                 }
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
                     val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class.java)
                     } else {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
                     val devName = try { device?.name ?: "Dispositivo Bluetooth" } catch (_: SecurityException) { "Audífonos Bluetooth" }
-                    showSystemEvent(
-                        android.R.drawable.stat_sys_data_bluetooth,
-                        devName,
-                        "Conectado por Bluetooth",
-                        "BT",
-                        Color.parseColor("#0A84FF")
-                    )
+                    showSystemEvent(android.R.drawable.stat_sys_data_bluetooth, devName, "Conectado por Bluetooth", "BT", Color.parseColor("#0A84FF"))
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    showSystemEvent(android.R.drawable.ic_partial_secure, "Desbloqueado", "Autenticación verificada", "OK", Color.parseColor("#30D158"), 2000L)
+                }
+                NfcAdapter.ACTION_ADAPTER_STATE_CHANGED -> {
+                    val state = intent.getIntExtra(NfcAdapter.EXTRA_ADAPTER_STATE, NfcAdapter.STATE_OFF)
+                    if (state == NfcAdapter.STATE_ON) {
+                        showSystemEvent(android.R.drawable.ic_dialog_info, "NFC y Pagos Listos", "Acerca el teléfono para pagar", "NFC", Color.parseColor("#38BDF8"), 2600L)
+                    }
+                }
+                "android.net.wifi.WIFI_AP_STATE_CHANGED" -> {
+                    val apState = intent.getIntExtra("wifi_state", 0)
+                    if (apState == 13) {
+                        showSystemEvent(android.R.drawable.ic_menu_share, "Punto de acceso activo", "Compartiendo internet Wi-Fi", "Hotspot", Color.parseColor("#30D158"), 3000L)
+                    }
                 }
             }
         }
@@ -229,12 +223,16 @@ class DynamicIslandService : AccessibilityService() {
         container = islandView.findViewById(R.id.islandContainer)
         secondaryBubble = islandView.findViewById(R.id.secondaryBubble)
         ivSecondaryIcon = islandView.findViewById(R.id.ivSecondaryIcon)
+        tertiaryBubble = islandView.findViewById(R.id.tertiaryBubble)
+        ivTertiaryIcon = islandView.findViewById(R.id.ivTertiaryIcon)
         topRow = islandView.findViewById(R.id.topRow)
         cameraSpacer = islandView.findViewById(R.id.cameraSpacer)
         tvMiniBadge = islandView.findViewById(R.id.tvMiniBadge)
+        privacyDot = islandView.findViewById(R.id.privacyDot)
         waveContainer = islandView.findViewById(R.id.waveContainer)
         expandedWaveContainer = islandView.findViewById(R.id.expandedWaveContainer)
         textContainer = islandView.findViewById(R.id.textContainer)
+        btnAiAssistant = islandView.findViewById(R.id.btnAiAssistant)
         progressRow = islandView.findViewById(R.id.progressRow)
         tvElapsed = islandView.findViewById(R.id.tvElapsed)
         musicProgress = islandView.findViewById(R.id.musicProgress)
@@ -252,48 +250,44 @@ class DynamicIslandService : AccessibilityService() {
         btnNext = islandView.findViewById(R.id.btnNext)
 
         miniBars = listOf(
-            islandView.findViewById(R.id.bar1),
-            islandView.findViewById(R.id.bar2),
-            islandView.findViewById(R.id.bar3),
-            islandView.findViewById(R.id.bar4),
-            islandView.findViewById(R.id.bar5),
-            islandView.findViewById(R.id.bar6)
+            islandView.findViewById(R.id.bar1), islandView.findViewById(R.id.bar2),
+            islandView.findViewById(R.id.bar3), islandView.findViewById(R.id.bar4),
+            islandView.findViewById(R.id.bar5), islandView.findViewById(R.id.bar6)
         )
         expandedBars = listOf(
-            islandView.findViewById(R.id.ebar1),
-            islandView.findViewById(R.id.ebar2),
-            islandView.findViewById(R.id.ebar3),
-            islandView.findViewById(R.id.ebar4),
+            islandView.findViewById(R.id.ebar1), islandView.findViewById(R.id.ebar2),
+            islandView.findViewById(R.id.ebar3), islandView.findViewById(R.id.ebar4),
             islandView.findViewById(R.id.ebar5)
         )
 
-        val prefs = getSharedPreferences("island_prefs", Context.MODE_PRIVATE)
-        val savedY = prefs.getInt("pos_y", 22)
-
         windowParams = WindowManager.LayoutParams(
-            dpToPx(368),
+            dpToPx(372),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = savedY
-        }
+        )
+        applyLayoutPosition(addFirstTime = true)
+        applyThemeStyle()
 
         container.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     touchStartY = event.rawY
+                    touchDownTime = SystemClock.elapsedRealtime()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     val deltaY = event.rawY - touchStartY
+                    val duration = SystemClock.elapsedRealtime() - touchDownTime
                     if (deltaY > 38) handleSwipeDown()
                     else if (deltaY < -35) collapseIsland()
-                    else if (abs(deltaY) < 20) handleTap()
+                    else if (abs(deltaY) < 20) {
+                        if (duration >= 380) { vibrateHaptic(); handleLongPress() }
+                        else handleTap()
+                    }
                     true
                 }
                 else -> false
@@ -301,7 +295,14 @@ class DynamicIslandService : AccessibilityService() {
         }
 
         secondaryBubble.setOnClickListener { if (savedNotifications.isNotEmpty()) showHistoryPanel() }
+        tertiaryBubble.setOnClickListener { if (savedNotifications.size > 1) showHistoryPanel() }
         btnClearHistory.setOnClickListener { savedNotifications.clear(); collapseIsland() }
+
+        btnAiAssistant.setOnClickListener {
+            try { startActivity(Intent(Intent.ACTION_VOICE_COMMAND).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }) } catch (_: Exception) {}
+            collapseIsland()
+        }
+
         btnPrev.setOnClickListener { IslandNotificationListener.activeController?.transportControls?.skipToPrevious() }
         btnPlayPause.setOnClickListener {
             val ctrl = IslandNotificationListener.activeController ?: return@setOnClickListener
@@ -310,33 +311,125 @@ class DynamicIslandService : AccessibilityService() {
         }
         btnNext.setOnClickListener { IslandNotificationListener.activeController?.transportControls?.skipToNext() }
 
+        registerSystemSensors()
+        startKeepAliveNotification()
+        islandView.visibility = View.GONE
+    }
+
+    private fun registerSystemSensors() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED)
+            addAction("android.net.wifi.WIFI_AP_STATE_CHANGED")
         }
         registerReceiver(systemReceiver, filter)
 
-        startKeepAliveNotification()
-        islandView.visibility = View.GONE
-        windowManager.addView(islandView, windowParams)
+        try {
+            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            torchCameraId = cm.cameraIdList.firstOrNull()
+            cm.registerTorchCallback(object : CameraManager.TorchCallback() {
+                override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                    isTorchOn = enabled
+                    if (enabled) {
+                        showSystemEvent(android.R.drawable.ic_menu_compass, "Linterna encendida", "Toca para apagar el flash", "Flash", Color.parseColor("#FFD60A"), 4000L)
+                    } else if (!hasMusic && savedNotifications.isEmpty()) {
+                        collapseIsland()
+                    }
+                }
+            }, handler)
+
+            cm.registerAvailabilityCallback(object : CameraManager.AvailabilityCallback() {
+                override fun onCameraUnavailable(cameraId: String) {
+                    if (!isTorchOn) { isCameraInUse = true; updatePrivacyIndicator() }
+                }
+                override fun onCameraAvailable(cameraId: String) {
+                    isCameraInUse = false; updatePrivacyIndicator()
+                }
+            }, handler)
+        } catch (_: Exception) {}
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.registerAudioRecordingCallback(object : AudioManager.AudioRecordingCallback() {
+                    override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                        isMicInUse = !configs.isNullOrEmpty()
+                        updatePrivacyIndicator()
+                    }
+                }, handler)
+            } catch (_: Exception) {}
+        }
     }
 
-    fun updateVerticalPosition(newY: Int) {
-        if (::windowParams.isInitialized && ::islandView.isInitialized) {
-            windowParams.y = newY
-            windowManager.updateViewLayout(islandView, windowParams)
+    private fun updatePrivacyIndicator() {
+        handler.post {
+            if (isCameraInUse) {
+                privacyDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#30D158"))
+                privacyDot.visibility = View.VISIBLE
+                if (islandView.visibility != View.VISIBLE) {
+                    islandView.visibility = View.VISIBLE
+                    cameraSpacer.visibility = View.VISIBLE
+                }
+            } else if (isMicInUse) {
+                privacyDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
+                privacyDot.visibility = View.VISIBLE
+                if (islandView.visibility != View.VISIBLE) {
+                    islandView.visibility = View.VISIBLE
+                    cameraSpacer.visibility = View.VISIBLE
+                }
+            } else {
+                privacyDot.visibility = View.GONE
+                if (!hasMusic && savedNotifications.isEmpty() && !showingSystemAlert) {
+                    islandView.visibility = View.GONE
+                }
+            }
         }
+    }
+
+    private fun vibrateHaptic() {
+        try {
+            val vib = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vib.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(25)
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun applyThemeStyle() {
+        if (!::container.isInitialized) return
+        val prefs = getSharedPreferences("island_prefs", Context.MODE_PRIVATE)
+        val isGlass = prefs.getBoolean("liquid_glass", true)
+        val bgRes = if (isGlass) R.drawable.liquid_glass_bg else R.drawable.island_pill_bg
+        container.setBackgroundResource(bgRes)
+        secondaryBubble.setBackgroundResource(bgRes)
+        tertiaryBubble.setBackgroundResource(bgRes)
+    }
+
+    fun applyLayoutPosition(addFirstTime: Boolean = false) {
+        if (!::windowParams.isInitialized || !::islandView.isInitialized) return
+        val prefs = getSharedPreferences("island_prefs", Context.MODE_PRIVATE)
+        val savedY = prefs.getInt("pos_y", 22)
+        val duoRight = prefs.getBoolean("duo_right", false)
+
+        windowParams.y = savedY
+        windowParams.gravity = if (duoRight) (Gravity.TOP or Gravity.END) else (Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        rootWrapper.gravity = if (duoRight) (Gravity.END or Gravity.CENTER_VERTICAL) else Gravity.CENTER
+
+        if (addFirstTime) windowManager.addView(islandView, windowParams)
+        else windowManager.updateViewLayout(islandView, windowParams)
     }
 
     private fun updateMusicProgressBar() {
         val ctrl = IslandNotificationListener.activeController ?: return
         val duration = ctrl.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val state = ctrl.playbackState ?: return
-        if (duration <= 0L) {
-            progressRow.visibility = View.GONE
-            return
-        }
+        if (duration <= 0L) { progressRow.visibility = View.GONE; return }
         var pos = state.position
         if (state.state == PlaybackState.STATE_PLAYING) {
             pos += ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
@@ -352,13 +445,15 @@ class DynamicIslandService : AccessibilityService() {
         return String.format(Locale.getDefault(), "%d:%02d", totalSec / 60, totalSec % 60)
     }
 
-    private fun showSystemEvent(iconRes: Int, title: String, subtitle: String, badge: String, accentColor: Int) {
+    private fun showSystemEvent(iconRes: Int, title: String, subtitle: String, badge: String, accentColor: Int, timeoutMs: Long = 3200L) {
         handler.post {
             showingSystemAlert = true
             setWaveState(false)
             islandView.visibility = View.VISIBLE
             secondaryBubble.visibility = View.GONE
+            tertiaryBubble.visibility = View.GONE
             activeClickPkg = null
+            activePendingIntent = null
             ivIcon.setImageDrawable(null)
             ivIcon.setImageResource(iconRes)
             ivIcon.imageTintList = ColorStateList.valueOf(accentColor)
@@ -366,7 +461,16 @@ class DynamicIslandService : AccessibilityService() {
             tvText.text = subtitle
             tvMiniBadge.text = badge
             tvMiniBadge.setTextColor(accentColor)
-            expandSingleCard(isMusicCard = false, timeoutMs = 3200L)
+            expandSingleCard(isMusicCard = false, timeoutMs = timeoutMs)
+        }
+    }
+
+    private fun handleLongPress() {
+        if (hasMusic) {
+            renderMusicData()
+            expandSingleCard(isMusicCard = true, timeoutMs = 10000L)
+        } else if (savedNotifications.isNotEmpty()) {
+            showHistoryPanel()
         }
     }
 
@@ -379,16 +483,40 @@ class DynamicIslandService : AccessibilityService() {
     }
 
     private fun handleTap() {
-        if (historyContainer.visibility == View.VISIBLE) collapseIsland()
-        else if (isExpanded) {
+        if (isTorchOn && torchCameraId != null) {
+            try { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(torchCameraId!!, false) } catch (_: Exception) {}
+            collapseIsland()
+            return
+        }
+        if (historyContainer.visibility == View.VISIBLE) {
+            collapseIsland()
+        } else if (isExpanded) {
             launchTarget(activePendingIntent, activeClickPkg)
             activeNotifKey?.let { k -> savedNotifications.removeAll { it.key == k } }
             activeNotifKey = null
             collapseIsland()
+        } else if (hasMusic && savedNotifications.isNotEmpty()) {
+            activityCycleIndex = (activityCycleIndex + 1) % 2
+            if (activityCycleIndex == 1) {
+                val latest = savedNotifications.first()
+                showNotification(latest.pkg, latest.title, latest.text, latest.avatar, latest.contentIntent, latest.key, latest.isLiveActivity)
+            } else {
+                renderMusicData()
+                expandSingleCard(isMusicCard = true, timeoutMs = 5500L)
+            }
         } else if (hasMusic) {
             renderMusicData()
             expandSingleCard(isMusicCard = true, timeoutMs = 5500L)
-        } else if (savedNotifications.isNotEmpty()) showHistoryPanel()
+        } else if (savedNotifications.isNotEmpty()) {
+            showHistoryPanel()
+        }
+    }
+
+    private fun launchTarget(pi: PendingIntent?, pkg: String?) {
+        if (pi != null) {
+            try { pi.send(); return } catch (_: Exception) {}
+        }
+        pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
     }
 
     private fun setWaveState(playing: Boolean) {
@@ -417,13 +545,6 @@ class DynamicIslandService : AccessibilityService() {
         expandedBars.forEach { it.backgroundTintList = tintList }
     }
 
-    private fun launchTarget(pi: PendingIntent?, pkg: String?) {
-        if (pi != null) {
-            try { pi.send(); return } catch (_: Exception) {}
-        }
-        pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
-    }
-
     private fun renderMusicData() {
         showingSystemAlert = false
         activeClickPkg = musicPkg
@@ -441,21 +562,23 @@ class DynamicIslandService : AccessibilityService() {
         )
     }
 
-    fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null, contentIntent: PendingIntent? = null, key: String? = null) {
+    fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null, contentIntent: PendingIntent? = null, key: String? = null, isLiveActivity: Boolean = false, progressPct: Int = -1) {
         handler.post {
             val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            if (savedNotifications.firstOrNull()?.let { it.title == title && it.text == text } != true) {
-                savedNotifications.add(0, SavedNotif(pkg, title, text, avatar, now, contentIntent))
-                if (savedNotifications.size > 12) savedNotifications.removeAt(savedNotifications.lastIndex)
-            }
+            savedNotifications.removeAll { (key != null && it.key == key) || (it.pkg == pkg && it.title == title && it.text == text) }
+            savedNotifications.add(0, SavedNotif(pkg, title, text, avatar, now, contentIntent, key, isLiveActivity))
+            if (savedNotifications.size > 12) savedNotifications.removeAt(savedNotifications.lastIndex)
+
             if (historyContainer.visibility == View.VISIBLE) {
                 showHistoryPanel()
                 return@post
             }
+
             showingSystemAlert = true
             setWaveState(false)
             islandView.visibility = View.VISIBLE
             secondaryBubble.visibility = View.GONE
+            tertiaryBubble.visibility = View.GONE
             activeClickPkg = pkg
             activePendingIntent = contentIntent
             activeNotifKey = key
@@ -468,7 +591,16 @@ class DynamicIslandService : AccessibilityService() {
             }
             tvTitle.text = title
             tvText.text = text
-            expandSingleCard(isMusicCard = false, timeoutMs = 4500L)
+
+            if (progressPct in 0..100) {
+                expandSingleCard(isMusicCard = false, timeoutMs = 4500L)
+                progressRow.visibility = View.VISIBLE
+                musicProgress.progress = progressPct
+                tvElapsed.text = "Transferencia"
+                tvDuration.text = "$progressPct%"
+            } else {
+                expandSingleCard(isMusicCard = false, timeoutMs = 4500L)
+            }
         }
     }
 
@@ -486,6 +618,7 @@ class DynamicIslandService : AccessibilityService() {
             renderMusicData()
             if (isExpanded) {
                 secondaryBubble.visibility = View.GONE
+                tertiaryBubble.visibility = View.GONE
                 waveContainer.visibility = View.GONE
                 tvMiniBadge.visibility = View.GONE
                 expandedWaveContainer.visibility = View.VISIBLE
@@ -496,23 +629,45 @@ class DynamicIslandService : AccessibilityService() {
                 tvMiniBadge.visibility = View.GONE
                 waveContainer.visibility = View.VISIBLE
                 expandedWaveContainer.visibility = View.GONE
-                updateSecondaryBubble()
+                updateSatelliteBubbles()
             }
             setWaveState(isPlaying)
         }
     }
 
-    private fun updateSecondaryBubble() {
-        if (hasMusic && savedNotifications.isNotEmpty() && !isExpanded) {
-            val latest = savedNotifications.first()
-            ivSecondaryIcon.setImageDrawable(null)
-            if (latest.avatar != null) ivSecondaryIcon.setImageBitmap(latest.avatar)
-            else {
-                try { ivSecondaryIcon.setImageDrawable(packageManager.getApplicationIcon(latest.pkg)) } catch (_: Exception) {}
-            }
+    private fun updateSatelliteBubbles() {
+        if (isExpanded) {
+            secondaryBubble.visibility = View.GONE
+            tertiaryBubble.visibility = View.GONE
+            return
+        }
+        if (hasMusic && savedNotifications.isNotEmpty()) {
+            loadNotifIconInto(savedNotifications[0], ivSecondaryIcon)
+            secondaryBubble.visibility = View.VISIBLE
+        } else if (!hasMusic && savedNotifications.size >= 2) {
+            loadNotifIconInto(savedNotifications[1], ivSecondaryIcon)
             secondaryBubble.visibility = View.VISIBLE
         } else {
             secondaryBubble.visibility = View.GONE
+        }
+
+        if (hasMusic && savedNotifications.size >= 2) {
+            loadNotifIconInto(savedNotifications[1], ivTertiaryIcon)
+            tertiaryBubble.visibility = View.VISIBLE
+        } else if (!hasMusic && savedNotifications.size >= 3) {
+            loadNotifIconInto(savedNotifications[2], ivTertiaryIcon)
+            tertiaryBubble.visibility = View.VISIBLE
+        } else {
+            tertiaryBubble.visibility = View.GONE
+        }
+    }
+
+    private fun loadNotifIconInto(item: SavedNotif, target: ImageView) {
+        target.setImageDrawable(null)
+        if (item.avatar != null) target.setImageBitmap(item.avatar)
+        else {
+            try { target.setImageDrawable(packageManager.getApplicationIcon(item.pkg)) }
+            catch (_: Exception) { target.setImageResource(android.R.drawable.sym_def_app_icon) }
         }
     }
 
@@ -551,12 +706,14 @@ class DynamicIslandService : AccessibilityService() {
         TransitionManager.beginDelayedTransition(rootWrapper, transition)
 
         secondaryBubble.visibility = View.GONE
+        tertiaryBubble.visibility = View.GONE
         topRow.visibility = View.VISIBLE
         historyContainer.visibility = View.GONE
         cameraSpacer.visibility = View.GONE
         tvMiniBadge.visibility = View.GONE
         waveContainer.visibility = View.GONE
         textContainer.visibility = View.VISIBLE
+        btnAiAssistant.visibility = View.VISIBLE
         dragHandle.visibility = View.VISIBLE
 
         expandedWaveContainer.visibility = if (isMusicCard) View.VISIBLE else View.GONE
@@ -564,9 +721,9 @@ class DynamicIslandService : AccessibilityService() {
         mediaControls.visibility = if (isMusicCard) View.VISIBLE else View.GONE
 
         ivIcon.layoutParams = ivIcon.layoutParams.apply { width = dpToPx(44); height = dpToPx(44) }
-        container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(8))
+        container.setPadding(dpToPx(14), dpToPx(12), dpToPx(14), dpToPx(8))
         container.layoutParams = (container.layoutParams as LinearLayout.LayoutParams).apply {
-            width = dpToPx(348)
+            width = dpToPx(352)
             height = LinearLayout.LayoutParams.WRAP_CONTENT
         }
 
@@ -583,6 +740,7 @@ class DynamicIslandService : AccessibilityService() {
         showingSystemAlert = true
         setWaveState(false)
         secondaryBubble.visibility = View.GONE
+        tertiaryBubble.visibility = View.GONE
 
         historyList.removeAllViews()
         for (item in savedNotifications) {
@@ -601,11 +759,7 @@ class DynamicIslandService : AccessibilityService() {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundResource(R.drawable.circle_mask)
                 clipToOutline = true
-                if (item.avatar != null) setImageBitmap(item.avatar)
-                else {
-                    try { setImageDrawable(packageManager.getApplicationIcon(item.pkg)) }
-                    catch (_: Exception) { setImageResource(android.R.drawable.sym_def_app_icon) }
-                }
+                loadNotifIconInto(item, this)
             }
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -665,6 +819,7 @@ class DynamicIslandService : AccessibilityService() {
         topRow.visibility = View.VISIBLE
         historyContainer.visibility = View.GONE
         textContainer.visibility = View.GONE
+        btnAiAssistant.visibility = View.GONE
         expandedWaveContainer.visibility = View.GONE
         progressRow.visibility = View.GONE
         mediaControls.visibility = View.GONE
@@ -683,25 +838,26 @@ class DynamicIslandService : AccessibilityService() {
             cameraSpacer.visibility = View.VISIBLE
             tvMiniBadge.visibility = View.GONE
             waveContainer.visibility = View.VISIBLE
-            updateSecondaryBubble()
+            updateSatelliteBubbles()
             setWaveState(isMusicPlaying)
         } else if (savedNotifications.isNotEmpty()) {
-            secondaryBubble.visibility = View.GONE
             val latest = savedNotifications.first()
             ivIcon.imageTintList = null
-            ivIcon.setImageDrawable(null)
-            if (latest.avatar != null) ivIcon.setImageBitmap(latest.avatar)
-            else {
-                try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(latest.pkg)) } catch (_: Exception) {}
-            }
+            loadNotifIconInto(latest, ivIcon)
             tvMiniBadge.text = "${savedNotifications.size}"
             tvMiniBadge.setTextColor(Color.parseColor("#4DA6FF"))
             cameraSpacer.visibility = View.VISIBLE
             waveContainer.visibility = View.GONE
             tvMiniBadge.visibility = View.VISIBLE
+            updateSatelliteBubbles()
             islandView.visibility = View.VISIBLE
+        } else if (isCameraInUse || isMicInUse) {
+            secondaryBubble.visibility = View.GONE
+            tertiaryBubble.visibility = View.GONE
+            updatePrivacyIndicator()
         } else {
             secondaryBubble.visibility = View.GONE
+            tertiaryBubble.visibility = View.GONE
             islandView.visibility = View.GONE
         }
     }

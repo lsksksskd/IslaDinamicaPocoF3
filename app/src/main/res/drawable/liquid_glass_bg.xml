@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Borde cristalino con reflejo especular -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:startColor="#66FFFFFF"
+                android:centerColor="#1AFFFFFF"
+                android:endColor="#4488CCFF" />
+            <corners android:radius="36dp" />
+        </shape>
+    </item>
+    <!-- Interior vidrio ahumado translúcido -->
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#EB050508" />
+            <corners android:radius="35dp" />
+        </shape>
+    </item>
+</layer-list>
