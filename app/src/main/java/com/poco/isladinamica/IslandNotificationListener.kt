@@ -124,7 +124,14 @@ class IslandNotificationListener : NotificationListenerService() {
             }
         } catch (_: Exception) {}
 
-        DynamicIslandService.instance?.showNotification(pkg, title, text, avatar, notif.contentIntent)
+        DynamicIslandService.instance?.showNotification(pkg, title, text, avatar, notif.contentIntent, sbn.key)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        val key = sbn?.key ?: return
+        val pkg = sbn.packageName ?: return
+        val title = sbn.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
+        DynamicIslandService.instance?.removeNotificationByKeyOrTitle(key, pkg, title)
     }
 
     override fun onDestroy() {

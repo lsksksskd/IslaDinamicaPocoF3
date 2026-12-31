@@ -56,7 +56,8 @@ data class SavedNotif(
     val text: String,
     val avatar: Bitmap?,
     val time: String,
-    val contentIntent: PendingIntent? = null
+    val contentIntent: PendingIntent? = null,
+    val key: String? = null
 )
 
 class DynamicIslandService : AccessibilityService() {
@@ -111,6 +112,7 @@ class DynamicIslandService : AccessibilityService() {
 
     private var activeClickPkg: String? = null
     private var activePendingIntent: PendingIntent? = null
+    private var activeNotifKey: String? = null
     private var waveTick = 0.0
     private var touchStartY = 0f
     private var wasCharging = false
@@ -380,6 +382,8 @@ class DynamicIslandService : AccessibilityService() {
         if (historyContainer.visibility == View.VISIBLE) collapseIsland()
         else if (isExpanded) {
             launchTarget(activePendingIntent, activeClickPkg)
+            activeNotifKey?.let { k -> savedNotifications.removeAll { it.key == k } }
+            activeNotifKey = null
             collapseIsland()
         } else if (hasMusic) {
             renderMusicData()
@@ -437,7 +441,7 @@ class DynamicIslandService : AccessibilityService() {
         )
     }
 
-    fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null, contentIntent: PendingIntent? = null) {
+    fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null, contentIntent: PendingIntent? = null, key: String? = null) {
         handler.post {
             val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             if (savedNotifications.firstOrNull()?.let { it.title == title && it.text == text } != true) {
@@ -454,6 +458,7 @@ class DynamicIslandService : AccessibilityService() {
             secondaryBubble.visibility = View.GONE
             activeClickPkg = pkg
             activePendingIntent = contentIntent
+            activeNotifKey = key
             ivIcon.imageTintList = null
             ivIcon.setImageDrawable(null)
             if (avatar != null) ivIcon.setImageBitmap(avatar)
@@ -508,6 +513,21 @@ class DynamicIslandService : AccessibilityService() {
             secondaryBubble.visibility = View.VISIBLE
         } else {
             secondaryBubble.visibility = View.GONE
+        }
+    }
+
+    fun removeNotificationByKeyOrTitle(key: String, pkg: String, title: String?) {
+        handler.post {
+            val removed = savedNotifications.removeAll {
+                it.key == key || (it.pkg == pkg && !title.isNullOrBlank() && it.title == title)
+            }
+            if (removed) {
+                if (historyContainer.visibility == View.VISIBLE) {
+                    if (savedNotifications.isEmpty()) collapseIsland() else showHistoryPanel()
+                } else if (!isExpanded) {
+                    collapseIsland()
+                }
+            }
         }
     }
 
@@ -572,6 +592,7 @@ class DynamicIslandService : AccessibilityService() {
                 setPadding(dpToPx(6), dpToPx(8), dpToPx(6), dpToPx(8))
                 setOnClickListener {
                     launchTarget(item.contentIntent, item.pkg)
+                    savedNotifications.remove(item)
                     collapseIsland()
                 }
             }
