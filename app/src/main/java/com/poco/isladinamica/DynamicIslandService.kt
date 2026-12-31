@@ -1,6 +1,11 @@
 package com.poco.isladinamica
 
 import android.accessibilityservice.AccessibilityService
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
@@ -113,6 +118,8 @@ class DynamicIslandService : AccessibilityService() {
             IslandNotificationListener.activeController?.transportControls?.skipToNext()
         }
 
+
+        startKeepAliveNotification()
         islandView.visibility = View.GONE
         windowManager.addView(islandView, params)
     }
@@ -248,7 +255,9 @@ class DynamicIslandService : AccessibilityService() {
             waveContainer.visibility = View.VISIBLE
             setWaveState(isMusicPlaying)
         } else {
-            islandView.visibility = View.GONE
+    
+        startKeepAliveNotification()
+        islandView.visibility = View.GONE
         }
     }
 
@@ -256,6 +265,28 @@ class DynamicIslandService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
+
+
+    private fun startKeepAliveNotification() {
+        val channelId = "island_keep_alive"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Servicio Isla Dinámica",
+                NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                setShowBadge(false)
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val notif = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("Isla Dinámica F3 activa")
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .build()
+        startForeground(1001, notif)
+    }
 
     override fun onDestroy() {
         super.onDestroy()
