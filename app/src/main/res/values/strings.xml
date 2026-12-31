@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Isla Dinámica F3</string>
+    <string name="service_desc">Muestra notificaciones en la píldora superior del POCO F3.</string>
+</resources>
