@@ -9,10 +9,12 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.transition.ChangeBounds
 import android.transition.Fade
 import android.transition.TransitionManager
@@ -30,9 +32,20 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
+
+data class SavedNotif(
+    val pkg: String,
+    val title: String,
+    val text: String,
+    val avatar: Bitmap?,
+    val time: String
+)
 
 class DynamicIslandService : AccessibilityService() {
 
@@ -44,11 +57,16 @@ class DynamicIslandService : AccessibilityService() {
     private lateinit var islandView: View
     private lateinit var rootWrapper: FrameLayout
     private lateinit var container: LinearLayout
+    private lateinit var topRow: LinearLayout
     private lateinit var cameraSpacer: View
+    private lateinit var notifDot: View
     private lateinit var waveContainer: LinearLayout
     private lateinit var expandedWaveContainer: LinearLayout
     private lateinit var textContainer: LinearLayout
     private lateinit var mediaControls: LinearLayout
+    private lateinit var historyContainer: LinearLayout
+    private lateinit var historyList: LinearLayout
+    private lateinit var btnClearHistory: TextView
     private lateinit var dragHandle: View
     private lateinit var ivIcon: ImageView
     private lateinit var tvTitle: TextView
@@ -60,9 +78,9 @@ class DynamicIslandService : AccessibilityService() {
     private lateinit var miniBars: List<View>
     private lateinit var expandedBars: List<View>
 
+    private val savedNotifications = mutableListOf<SavedNotif>()
     private val handler = Handler(Looper.getMainLooper())
     private var isExpanded = false
-    private var isSuperExpanded = false
     private var showingNotification = false
 
     private var hasMusic = false
@@ -71,11 +89,6 @@ class DynamicIslandService : AccessibilityService() {
     private var musicArtist = ""
     private var musicArt: Bitmap? = null
     private var musicPkg: String? = null
-
-    private var lastNotifPkg: String? = null
-    private var lastNotifTitle = ""
-    private var lastNotifText = ""
-    private var lastNotifAvatar: Bitmap? = null
 
     private var activeClickPkg: String? = null
     private var waveTick = 0.0
@@ -109,11 +122,16 @@ class DynamicIslandService : AccessibilityService() {
 
         rootWrapper = islandView.findViewById(R.id.rootWrapper)
         container = islandView.findViewById(R.id.islandContainer)
+        topRow = islandView.findViewById(R.id.topRow)
         cameraSpacer = islandView.findViewById(R.id.cameraSpacer)
+        notifDot = islandView.findViewById(R.id.notifDot)
         waveContainer = islandView.findViewById(R.id.waveContainer)
         expandedWaveContainer = islandView.findViewById(R.id.expandedWaveContainer)
         textContainer = islandView.findViewById(R.id.textContainer)
         mediaControls = islandView.findViewById(R.id.mediaControls)
+        historyContainer = islandView.findViewById(R.id.historyContainer)
+        historyList = islandView.findViewById(R.id.historyList)
+        btnClearHistory = islandView.findViewById(R.id.btnClearHistory)
         dragHandle = islandView.findViewById(R.id.dragHandle)
         ivIcon = islandView.findViewById(R.id.ivAppIcon)
         tvTitle = islandView.findViewById(R.id.tvTitle)
@@ -159,7 +177,7 @@ class DynamicIslandService : AccessibilityService() {
                 }
                 MotionEvent.ACTION_UP -> {
                     val deltaY = event.rawY - touchStartY
-                    if (deltaY > 40) {
+                    if (deltaY > 38) {
                         handleSwipeDown()
                     } else if (deltaY < -35) {
                         collapseIsland()
@@ -170,6 +188,11 @@ class DynamicIslandService : AccessibilityService() {
                 }
                 else -> false
             }
+        }
+
+        btnClearHistory.setOnClickListener {
+            savedNotifications.clear()
+            collapseIsland()
         }
 
         btnPrev.setOnClickListener {
@@ -195,27 +218,27 @@ class DynamicIslandService : AccessibilityService() {
     }
 
     private fun handleSwipeDown() {
-        if (showingNotification || (!hasMusic && lastNotifTitle.isNotEmpty())) {
-            renderLastNotificationData()
-            expandIsland(isMusicCard = false, largeMode = true)
+        if (savedNotifications.isNotEmpty()) {
+            showHistoryPanel()
         } else if (hasMusic) {
             renderMusicData()
-            expandIsland(isMusicCard = true, largeMode = true)
+            expandSingleCard(isMusicCard = true, timeoutMs = 9000L)
         }
     }
 
     private fun handleTap() {
-        if (isExpanded) {
+        if (historyContainer.visibility == View.VISIBLE) {
+            collapseIsland()
+        } else if (isExpanded) {
             activeClickPkg?.let { pkg ->
                 packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
             }
             collapseIsland()
         } else if (hasMusic) {
             renderMusicData()
-            expandIsland(isMusicCard = true, largeMode = false)
-        } else if (lastNotifTitle.isNotEmpty()) {
-            renderLastNotificationData()
-            expandIsland(isMusicCard = false, largeMode = true)
+            expandSingleCard(isMusicCard = true, timeoutMs = 5000L)
+        } else if (savedNotifications.isNotEmpty()) {
+            showHistoryPanel()
         }
     }
 
@@ -263,33 +286,36 @@ class DynamicIslandService : AccessibilityService() {
         )
     }
 
-    private fun renderLastNotificationData() {
-        showingNotification = true
-        setWaveState(false)
-        activeClickPkg = lastNotifPkg
-        ivIcon.setImageDrawable(null)
-        if (lastNotifAvatar != null) {
-            ivIcon.setImageBitmap(lastNotifAvatar)
-        } else if (lastNotifPkg != null) {
-            try {
-                ivIcon.setImageDrawable(packageManager.getApplicationIcon(lastNotifPkg!!))
-            } catch (_: Exception) {
-                ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
-            }
-        }
-        tvTitle.text = lastNotifTitle
-        tvText.text = lastNotifText
-    }
-
     fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null) {
         handler.post {
-            lastNotifPkg = pkg
-            lastNotifTitle = title
-            lastNotifText = text
-            lastNotifAvatar = avatar
+            val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            if (savedNotifications.firstOrNull()?.let { it.title == title && it.text == text } != true) {
+                savedNotifications.add(0, SavedNotif(pkg, title, text, avatar, now))
+                if (savedNotifications.size > 12) savedNotifications.removeAt(savedNotifications.lastIndex)
+            }
+
+            if (historyContainer.visibility == View.VISIBLE) {
+                showHistoryPanel()
+                return@post
+            }
+
+            showingNotification = true
+            setWaveState(false)
             islandView.visibility = View.VISIBLE
-            renderLastNotificationData()
-            expandIsland(isMusicCard = false, largeMode = false)
+            activeClickPkg = pkg
+            ivIcon.setImageDrawable(null)
+            if (avatar != null) {
+                ivIcon.setImageBitmap(avatar)
+            } else {
+                try {
+                    ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg))
+                } catch (_: Exception) {
+                    ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+                }
+            }
+            tvTitle.text = title
+            tvText.text = text
+            expandSingleCard(isMusicCard = false, timeoutMs = 4500L)
         }
     }
 
@@ -302,17 +328,19 @@ class DynamicIslandService : AccessibilityService() {
             musicArt = art
             musicPkg = pkg
 
-            if (showingNotification) return@post
+            if (showingNotification || historyContainer.visibility == View.VISIBLE) return@post
 
             islandView.visibility = View.VISIBLE
             renderMusicData()
 
             if (isExpanded) {
                 waveContainer.visibility = View.GONE
+                notifDot.visibility = View.GONE
                 expandedWaveContainer.visibility = View.VISIBLE
                 mediaControls.visibility = View.VISIBLE
             } else {
                 cameraSpacer.visibility = View.VISIBLE
+                notifDot.visibility = View.GONE
                 waveContainer.visibility = View.VISIBLE
                 expandedWaveContainer.visibility = View.GONE
             }
@@ -326,16 +354,13 @@ class DynamicIslandService : AccessibilityService() {
             isMusicPlaying = false
             musicArt = null
             setWaveState(false)
-            if (!showingNotification) {
-                waveContainer.visibility = View.GONE
-                expandedWaveContainer.visibility = View.GONE
-                mediaControls.visibility = View.GONE
-                if (!isExpanded) islandView.visibility = View.GONE
+            if (!showingNotification && historyContainer.visibility != View.VISIBLE) {
+                collapseIsland()
             }
         }
     }
 
-    private fun expandIsland(isMusicCard: Boolean, largeMode: Boolean) {
+    private fun expandSingleCard(isMusicCard: Boolean, timeoutMs: Long) {
         handler.removeCallbacks(collapseRunnable)
         val transition = TransitionSet().apply {
             addTransition(ChangeBounds().setInterpolator(OvershootInterpolator(1.05f)))
@@ -344,7 +369,10 @@ class DynamicIslandService : AccessibilityService() {
         }
         TransitionManager.beginDelayedTransition(rootWrapper, transition)
 
+        topRow.visibility = View.VISIBLE
+        historyContainer.visibility = View.GONE
         cameraSpacer.visibility = View.GONE
+        notifDot.visibility = View.GONE
         waveContainer.visibility = View.GONE
         textContainer.visibility = View.VISIBLE
         dragHandle.visibility = View.VISIBLE
@@ -352,40 +380,120 @@ class DynamicIslandService : AccessibilityService() {
         expandedWaveContainer.visibility = if (isMusicCard) View.VISIBLE else View.GONE
         mediaControls.visibility = if (isMusicCard) View.VISIBLE else View.GONE
 
-        if (largeMode) {
-            tvTitle.textSize = 15f
-            tvText.textSize = 13.5f
-            tvText.maxLines = 6
-            ivIcon.layoutParams = ivIcon.layoutParams.apply {
-                width = dpToPx(54)
-                height = dpToPx(54)
-            }
-            container.setPadding(dpToPx(16), dpToPx(16), dpToPx(18), dpToPx(10))
-            container.layoutParams = (container.layoutParams as FrameLayout.LayoutParams).apply {
-                width = dpToPx(356)
-                height = FrameLayout.LayoutParams.WRAP_CONTENT
-            }
-            isSuperExpanded = true
-        } else {
-            tvTitle.textSize = 13f
-            tvText.textSize = 12f
-            tvText.maxLines = 2
-            ivIcon.layoutParams = ivIcon.layoutParams.apply {
-                width = dpToPx(44)
-                height = dpToPx(44)
-            }
-            container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(8))
-            container.layoutParams = (container.layoutParams as FrameLayout.LayoutParams).apply {
-                width = dpToPx(342)
-                height = FrameLayout.LayoutParams.WRAP_CONTENT
-            }
-            isSuperExpanded = false
+        ivIcon.layoutParams = ivIcon.layoutParams.apply {
+            width = dpToPx(44)
+            height = dpToPx(44)
+        }
+        container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(8))
+        container.layoutParams = (container.layoutParams as FrameLayout.LayoutParams).apply {
+            width = dpToPx(348)
+            height = FrameLayout.LayoutParams.WRAP_CONTENT
         }
 
         isExpanded = true
         if (isMusicCard) setWaveState(isMusicPlaying)
-        val timeout = if (largeMode) 10000L else 4500L
-        handler.postDelayed(collapseRunnable, timeout)
+        handler.postDelayed(collapseRunnable, timeoutMs)
+    }
+
+    private fun showHistoryPanel() {
+        handler.removeCallbacks(collapseRunnable)
+        showingNotification = true
+        setWaveState(false)
+
+        historyList.removeAllViews()
+        for (item in savedNotifications) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dpToPx(6), dpToPx(8), dpToPx(6), dpToPx(8))
+                setOnClickListener {
+                    packageManager.getLaunchIntentForPackage(item.pkg)?.let { startActivity(it) }
+                    collapseIsland()
+                }
+            }
+
+            val iconView = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dpToPx(36), dpToPx(36))
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundResource(R.drawable.circle_mask)
+                clipToOutline = true
+                if (item.avatar != null) {
+                    setImageBitmap(item.avatar)
+                } else {
+                    try {
+                        setImageDrawable(packageManager.getApplicationIcon(item.pkg))
+                    } catch (_: Exception) {
+                        setImageResource(android.R.drawable.sym_def_app_icon)
+                    }
+                }
+            }
+
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dpToPx(10)
+                }
+            }
+
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            val titleTv = TextView(this).apply {
+                text = item.title
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val timeTv = TextView(this).apply {
+                text = item.time
+                setTextColor(Color.parseColor("#888888"))
+                textSize = 11f
+            }
+
+            val bodyTv = TextView(this).apply {
+                text = item.text
+                setTextColor(Color.parseColor("#CCCCCC"))
+                textSize = 12.5f
+                maxLines = 4
+                ellipsize = TextUtils.TruncateAt.END
+            }
+
+            headerRow.addView(titleTv)
+            headerRow.addView(timeTv)
+            col.addView(headerRow)
+            if (item.text.isNotEmpty()) col.addView(bodyTv)
+
+            row.addView(iconView)
+            row.addView(col)
+            historyList.addView(row)
+        }
+
+        val transition = TransitionSet().apply {
+            addTransition(ChangeBounds().setInterpolator(OvershootInterpolator(1.03f)))
+            addTransition(Fade())
+            duration = 320
+        }
+        TransitionManager.beginDelayedTransition(rootWrapper, transition)
+
+        islandView.visibility = View.VISIBLE
+        topRow.visibility = View.GONE
+        mediaControls.visibility = View.GONE
+        historyContainer.visibility = View.VISIBLE
+        dragHandle.visibility = View.VISIBLE
+
+        container.setPadding(dpToPx(14), dpToPx(14), dpToPx(14), dpToPx(10))
+        container.layoutParams = (container.layoutParams as FrameLayout.LayoutParams).apply {
+            width = dpToPx(356)
+            height = FrameLayout.LayoutParams.WRAP_CONTENT
+        }
+
+        isExpanded = true
+        handler.postDelayed(collapseRunnable, 12000L)
     }
 
     private fun collapseIsland() {
@@ -397,7 +505,8 @@ class DynamicIslandService : AccessibilityService() {
         TransitionManager.beginDelayedTransition(rootWrapper, transition)
 
         showingNotification = false
-        isSuperExpanded = false
+        topRow.visibility = View.VISIBLE
+        historyContainer.visibility = View.GONE
         textContainer.visibility = View.GONE
         expandedWaveContainer.visibility = View.GONE
         mediaControls.visibility = View.GONE
@@ -417,8 +526,22 @@ class DynamicIslandService : AccessibilityService() {
         if (hasMusic) {
             renderMusicData()
             cameraSpacer.visibility = View.VISIBLE
+            notifDot.visibility = View.GONE
             waveContainer.visibility = View.VISIBLE
             setWaveState(isMusicPlaying)
+        } else if (savedNotifications.isNotEmpty()) {
+            val latest = savedNotifications.first()
+            ivIcon.setImageDrawable(null)
+            if (latest.avatar != null) {
+                ivIcon.setImageBitmap(latest.avatar)
+            } else {
+                try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(latest.pkg)) } catch (_: Exception) {}
+            }
+            notifDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#4DA6FF"))
+            cameraSpacer.visibility = View.VISIBLE
+            waveContainer.visibility = View.GONE
+            notifDot.visibility = View.VISIBLE
+            islandView.visibility = View.VISIBLE
         } else {
             islandView.visibility = View.GONE
         }

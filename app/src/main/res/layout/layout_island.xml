@@ -16,6 +16,7 @@
         android:paddingEnd="12dp"
         android:elevation="24dp">
 
+        <!-- Fila superior (Modo píldora + Alerta rápida + Música) -->
         <LinearLayout
             android:id="@+id/topRow"
             android:layout_width="match_parent"
@@ -35,6 +36,14 @@
                 android:id="@+id/cameraSpacer"
                 android:layout_width="46dp"
                 android:layout_height="1dp" />
+
+            <!-- Punto naranja/azul de notificación pendiente en modo píldora -->
+            <View
+                android:id="@+id/notifDot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/wave_bar_bg"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/waveContainer"
@@ -77,7 +86,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:ellipsize="end"
-                    android:maxLines="2"
+                    android:maxLines="3"
                     android:textColor="#D0D0D0"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -99,6 +108,7 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Controles multimedia -->
         <LinearLayout
             android:id="@+id/mediaControls"
             android:layout_width="match_parent"
@@ -134,6 +144,58 @@
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:src="@android:drawable/ic_media_next"
                 android:tint="#FFFFFF" />
+        </LinearLayout>
+
+        <!-- Buzón desplegable de notificaciones guardadas (al deslizar hacia abajo) -->
+        <LinearLayout
+            android:id="@+id/historyContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="6dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Notificaciones recientes"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnClearHistory"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="Limpiar"
+                    android:textColor="#4DA6FF"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxHeight="250dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/historyList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
         </LinearLayout>
 
         <View
