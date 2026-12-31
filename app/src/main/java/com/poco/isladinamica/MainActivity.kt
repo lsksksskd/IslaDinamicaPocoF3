@@ -17,8 +17,13 @@ class MainActivity : AppCompatActivity() {
             if (!Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             } else {
-                Toast.makeText(this, "Permiso ya activo", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Permiso de superposición activo", Toast.LENGTH_SHORT).show()
             }
+        }
+
+        findViewById<Button>(R.id.btnNotificationAccess).setOnClickListener {
+            Toast.makeText(this, "Activa 'Isla Dinámica F3' en la lista", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
         findViewById<Button>(R.id.btnAccessibility).setOnClickListener {
