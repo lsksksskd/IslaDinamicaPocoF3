@@ -172,7 +172,7 @@ class DynamicIslandService : AccessibilityService() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
-                    val devName = "Audífonos Bluetooth" catch (e: SecurityException) { "Audífonos Bluetooth" }
+                    val devName = "Audífonos Bluetooth"
                     showSystemEvent(android.R.drawable.stat_sys_data_bluetooth, devName, "Conectado por Bluetooth", "BT", Color.parseColor("#0A84FF"))
                 }
                 Intent.ACTION_USER_PRESENT -> {
