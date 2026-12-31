@@ -166,14 +166,7 @@ class DynamicIslandService : AccessibilityService() {
                     lastRingerMode = mode
                 }
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                    val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val devName = "Audífonos Bluetooth"
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                    }
-                    val devName = "Audífonos Bluetooth"
-                    showSystemEvent(android.R.drawable.stat_sys_data_bluetooth, devName, "Conectado por Bluetooth", "BT", Color.parseColor("#0A84FF"))
+                    showSystemEvent(android.R.drawable.stat_sys_data_bluetooth, "Audífonos Bluetooth", "Conectado por Bluetooth", "BT", Color.parseColor("#0A84FF"))
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     showSystemEvent(android.R.drawable.ic_partial_secure, "Desbloqueado", "Autenticación verificada", "OK", Color.parseColor("#30D158"), 2000L)
