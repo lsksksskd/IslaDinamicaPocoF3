@@ -1,6 +1,7 @@
 package com.poco.isladinamica
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.pm.ServiceInfo
@@ -18,6 +19,7 @@ import android.transition.TransitionManager
 import android.transition.TransitionSet
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -27,6 +29,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -44,6 +47,7 @@ class DynamicIslandService : AccessibilityService() {
     private lateinit var expandedWaveContainer: LinearLayout
     private lateinit var textContainer: LinearLayout
     private lateinit var mediaControls: LinearLayout
+    private lateinit var dragHandle: View
     private lateinit var ivIcon: ImageView
     private lateinit var tvTitle: TextView
     private lateinit var tvText: TextView
@@ -56,9 +60,9 @@ class DynamicIslandService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var isExpanded = false
+    private var isSuperExpanded = false
     private var showingNotification = false
 
-    // Estado guardado exclusivamente para la música
     private var hasMusic = false
     private var isMusicPlaying = false
     private var musicTitle = ""
@@ -66,9 +70,14 @@ class DynamicIslandService : AccessibilityService() {
     private var musicArt: Bitmap? = null
     private var musicPkg: String? = null
 
-    // Paquete activo para abrir al tocar la tarjeta expandida
+    private var lastNotifPkg: String? = null
+    private var lastNotifTitle = ""
+    private var lastNotifText = ""
+    private var lastNotifAvatar: Bitmap? = null
+
     private var activeClickPkg: String? = null
     private var waveTick = 0.0
+    private var touchStartY = 0f
 
     private val collapseRunnable = Runnable { collapseIsland() }
 
@@ -89,6 +98,7 @@ class DynamicIslandService : AccessibilityService() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -101,6 +111,7 @@ class DynamicIslandService : AccessibilityService() {
         expandedWaveContainer = islandView.findViewById(R.id.expandedWaveContainer)
         textContainer = islandView.findViewById(R.id.textContainer)
         mediaControls = islandView.findViewById(R.id.mediaControls)
+        dragHandle = islandView.findViewById(R.id.dragHandle)
         ivIcon = islandView.findViewById(R.id.ivAppIcon)
         tvTitle = islandView.findViewById(R.id.tvTitle)
         tvText = islandView.findViewById(R.id.tvText)
@@ -137,15 +148,24 @@ class DynamicIslandService : AccessibilityService() {
             y = 22
         }
 
-        container.setOnClickListener {
-            if (isExpanded) {
-                activeClickPkg?.let { pkg ->
-                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
+        container.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchStartY = event.rawY
+                    true
                 }
-                collapseIsland()
-            } else if (hasMusic) {
-                renderMusicData()
-                expandIsland(isMusicCard = true)
+                MotionEvent.ACTION_UP -> {
+                    val deltaY = event.rawY - touchStartY
+                    if (deltaY > 40) {
+                        handleSwipeDown()
+                    } else if (deltaY < -35) {
+                        collapseIsland()
+                    } else if (abs(deltaY) < 20) {
+                        handleTap()
+                    }
+                    true
+                }
+                else -> false
             }
         }
 
@@ -169,6 +189,31 @@ class DynamicIslandService : AccessibilityService() {
         startKeepAliveNotification()
         islandView.visibility = View.GONE
         windowManager.addView(islandView, params)
+    }
+
+    private fun handleSwipeDown() {
+        if (showingNotification || (!hasMusic && lastNotifTitle.isNotEmpty())) {
+            renderLastNotificationData()
+            expandIsland(isMusicCard = false, largeMode = true)
+        } else if (hasMusic) {
+            renderMusicData()
+            expandIsland(isMusicCard = true, largeMode = true)
+        }
+    }
+
+    private fun handleTap() {
+        if (isExpanded) {
+            activeClickPkg?.let { pkg ->
+                packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
+            }
+            collapseIsland()
+        } else if (hasMusic) {
+            renderMusicData()
+            expandIsland(isMusicCard = true, largeMode = false)
+        } else if (lastNotifTitle.isNotEmpty()) {
+            renderLastNotificationData()
+            expandIsland(isMusicCard = false, largeMode = true)
+        }
     }
 
     private fun setWaveState(playing: Boolean) {
@@ -200,6 +245,7 @@ class DynamicIslandService : AccessibilityService() {
     }
 
     private fun renderMusicData() {
+        showingNotification = false
         activeClickPkg = musicPkg
         if (musicArt != null) {
             ivIcon.setImageBitmap(musicArt)
@@ -214,25 +260,33 @@ class DynamicIslandService : AccessibilityService() {
         )
     }
 
+    private fun renderLastNotificationData() {
+        showingNotification = true
+        setWaveState(false)
+        activeClickPkg = lastNotifPkg
+        ivIcon.setImageDrawable(null)
+        if (lastNotifAvatar != null) {
+            ivIcon.setImageBitmap(lastNotifAvatar)
+        } else if (lastNotifPkg != null) {
+            try {
+                ivIcon.setImageDrawable(packageManager.getApplicationIcon(lastNotifPkg!!))
+            } catch (_: Exception) {
+                ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+            }
+        }
+        tvTitle.text = lastNotifTitle
+        tvText.text = lastNotifText
+    }
+
     fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null) {
         handler.post {
-            showingNotification = true
-            setWaveState(false)
+            lastNotifPkg = pkg
+            lastNotifTitle = title
+            lastNotifText = text
+            lastNotifAvatar = avatar
             islandView.visibility = View.VISIBLE
-            activeClickPkg = pkg
-            ivIcon.setImageDrawable(null)
-            if (avatar != null) {
-                ivIcon.setImageBitmap(avatar)
-            } else {
-                try {
-                    ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg))
-                } catch (_: Exception) {
-                    ivIcon.setImageResource(android.R.drawable.sym_def_app_icon)
-                }
-            }
-            tvTitle.text = title
-            tvText.text = text
-            expandIsland(isMusicCard = false)
+            renderLastNotificationData()
+            expandIsland(isMusicCard = false, largeMode = false)
         }
     }
 
@@ -245,7 +299,6 @@ class DynamicIslandService : AccessibilityService() {
             musicArt = art
             musicPkg = pkg
 
-            // Si hay una notificación en pantalla, guardamos la música pero no interrumpimos la alerta
             if (showingNotification) return@post
 
             islandView.visibility = View.VISIBLE
@@ -279,10 +332,10 @@ class DynamicIslandService : AccessibilityService() {
         }
     }
 
-    private fun expandIsland(isMusicCard: Boolean) {
+    private fun expandIsland(isMusicCard: Boolean, largeMode: Boolean) {
         handler.removeCallbacks(collapseRunnable)
         val transition = TransitionSet().apply {
-            addTransition(ChangeBounds().setInterpolator(OvershootInterpolator(1.1f)))
+            addTransition(ChangeBounds().setInterpolator(OvershootInterpolator(1.05f)))
             addTransition(Fade())
             duration = 320
         }
@@ -291,24 +344,45 @@ class DynamicIslandService : AccessibilityService() {
         cameraSpacer.visibility = View.GONE
         waveContainer.visibility = View.GONE
         textContainer.visibility = View.VISIBLE
+        dragHandle.visibility = View.VISIBLE
 
-        // Solo muestra ecualizador y botones si es tarjeta de música (nunca en notificaciones)
         expandedWaveContainer.visibility = if (isMusicCard) View.VISIBLE else View.GONE
         mediaControls.visibility = if (isMusicCard) View.VISIBLE else View.GONE
 
-        ivIcon.layoutParams = ivIcon.layoutParams.apply {
-            width = dpToPx(44)
-            height = dpToPx(44)
-        }
-        container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(12))
-        container.layoutParams = container.layoutParams.apply {
-            width = dpToPx(340)
-            height = WindowManager.LayoutParams.WRAP_CONTENT
+        if (largeMode) {
+            tvTitle.textSize = 15f
+            tvText.textSize = 13.5f
+            tvText.maxLines = 6
+            ivIcon.layoutParams = ivIcon.layoutParams.apply {
+                width = dpToPx(54)
+                height = dpToPx(54)
+            }
+            container.setPadding(dpToPx(16), dpToPx(16), dpToPx(18), dpToPx(10))
+            container.layoutParams = container.layoutParams.apply {
+                width = dpToPx(356)
+                height = WindowManager.LayoutParams.WRAP_CONTENT
+            }
+            isSuperExpanded = true
+        } else {
+            tvTitle.textSize = 13f
+            tvText.textSize = 12f
+            tvText.maxLines = 2
+            ivIcon.layoutParams = ivIcon.layoutParams.apply {
+                width = dpToPx(44)
+                height = dpToPx(44)
+            }
+            container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(8))
+            container.layoutParams = container.layoutParams.apply {
+                width = dpToPx(340)
+                height = WindowManager.LayoutParams.WRAP_CONTENT
+            }
+            isSuperExpanded = false
         }
 
         isExpanded = true
         if (isMusicCard) setWaveState(isMusicPlaying)
-        handler.postDelayed(collapseRunnable, 4500)
+        val timeout = if (largeMode) 10000L else 4500L
+        handler.postDelayed(collapseRunnable, timeout)
     }
 
     private fun collapseIsland() {
@@ -320,9 +394,11 @@ class DynamicIslandService : AccessibilityService() {
         TransitionManager.beginDelayedTransition(container, transition)
 
         showingNotification = false
+        isSuperExpanded = false
         textContainer.visibility = View.GONE
         expandedWaveContainer.visibility = View.GONE
         mediaControls.visibility = View.GONE
+        dragHandle.visibility = View.GONE
 
         ivIcon.layoutParams = ivIcon.layoutParams.apply {
             width = dpToPx(22)

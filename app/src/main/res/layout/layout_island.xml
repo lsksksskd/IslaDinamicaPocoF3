@@ -4,7 +4,7 @@
     android:layout_width="wrap_content"
     android:layout_height="30dp"
     android:minWidth="126dp"
-    android:maxWidth="350dp"
+    android:maxWidth="360dp"
     android:background="@drawable/island_pill_bg"
     android:gravity="center_vertical"
     android:orientation="vertical"
@@ -32,7 +32,6 @@
             android:layout_width="46dp"
             android:layout_height="1dp" />
 
-        <!-- Ecualizador dinámico de 6 barras tipo iOS -->
         <LinearLayout
             android:id="@+id/waveContainer"
             android:layout_width="wrap_content"
@@ -74,11 +73,10 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:textColor="#A8A8A8"
+                android:textColor="#CCCCCC"
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Ecualizador derecho en modo expandido -->
         <LinearLayout
             android:id="@+id/expandedWaveContainer"
             android:layout_width="wrap_content"
@@ -132,4 +130,14 @@
             android:src="@android:drawable/ic_media_next"
             android:tint="#FFFFFF" />
     </LinearLayout>
+
+    <!-- Pequeña barra indicadora inferior para deslizar hacia arriba -->
+    <View
+        android:id="@+id/dragHandle"
+        android:layout_width="32dp"
+        android:layout_height="3dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="6dp"
+        android:background="#444444"
+        android:visibility="gone" />
 </LinearLayout>
