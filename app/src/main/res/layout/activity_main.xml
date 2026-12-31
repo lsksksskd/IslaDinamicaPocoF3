@@ -1,43 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:layout_height="match_parent">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Isla Dinámica - POCO F3"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="8dp" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Activa los 3 permisos para notificaciones y controles de música:"
-        android:textAlignment="center"
-        android:layout_marginBottom="20dp" />
-
-    <Button
-        android:id="@+id/btnOverlay"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="1. Mostrar sobre otras apps"
-        android:layout_marginBottom="10dp" />
+        android:orientation="vertical"
+        android:padding="22dp">
 
-    <Button
-        android:id="@+id/btnNotificationAccess"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="2. Acceso a Notificaciones y Música"
-        android:layout_marginBottom="10dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Isla Dinámica Pro - POCO F3"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="6dp" />
 
-    <Button
-        android:id="@+id/btnAccessibility"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="3. Activar Isla en pantalla" />
-</LinearLayout>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Configura los permisos y ajustes de posición de la isla:"
+            android:layout_marginBottom="18dp" />
+
+        <Button
+            android:id="@+id/btnOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="1. Mostrar sobre otras apps"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnNotificationAccess"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="2. Acceso a Notificaciones y Música"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnAccessibility"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="3. Activar Servicio Isla Dinámica"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnBluetooth"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="4. Permiso Audífonos Bluetooth"
+            android:layout_marginBottom="20dp" />
+
+        <TextView
+            android:id="@+id/tvPosY"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Posición Vertical (Y): 22 px"
+            android:textStyle="bold" />
+
+        <SeekBar
+            android:id="@+id/seekPosY"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="80"
+            android:progress="22"
+            android:layout_marginBottom="16dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Funciones incluidas:\n• Música con barra de progreso y ecualizador\n• Historial de notificaciones deslizando abajo\n• Indicador de carga y porcentaje de batería\n• Cambio de modo Silencio / Vibración / Timbre\n• Conexión de audífonos Bluetooth\n• Burbuja dividida (Split) para 2 actividades"
+            android:textSize="13sp"
+            android:lineSpacingExtra="4dp" />
+    </LinearLayout>
+</ScrollView>
