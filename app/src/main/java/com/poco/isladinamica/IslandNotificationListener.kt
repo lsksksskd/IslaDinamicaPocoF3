@@ -124,7 +124,7 @@ class IslandNotificationListener : NotificationListenerService() {
             }
         } catch (_: Exception) {}
 
-        DynamicIslandService.instance?.showNotification(pkg, title, text, avatar)
+        DynamicIslandService.instance?.showNotification(pkg, title, text, avatar, notif.contentIntent)
     }
 
     override fun onDestroy() {
