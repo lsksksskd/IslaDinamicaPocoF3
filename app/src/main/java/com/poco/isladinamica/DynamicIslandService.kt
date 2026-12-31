@@ -125,8 +125,6 @@ class DynamicIslandService : AccessibilityService() {
 
 
         startKeepAliveNotification()
-
-        startKeepAliveNotification()
         islandView.visibility = View.GONE
         windowManager.addView(islandView, params)
     }
@@ -264,8 +262,6 @@ class DynamicIslandService : AccessibilityService() {
         } else {
     
         startKeepAliveNotification()
-
-        startKeepAliveNotification()
         islandView.visibility = View.GONE
         }
     }
@@ -281,42 +277,22 @@ class DynamicIslandService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Servicio Isla Dinámica",
+                "Servicio Isla Dinamica",
                 NotificationManager.IMPORTANCE_MIN
-            ).apply {
-                setShowBadge(false)
-            }
+            ).apply { setShowBadge(false) }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         val notif = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Isla Dinámica F3 activa")
+            .setContentTitle("Isla Dinamica F3 activa")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .build()
-        startForeground(1001, notif)
-    }
-
-
-    private fun startKeepAliveNotification() {
-        val channelId = "island_keep_alive"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "Servicio Isla Dinámica",
-                NotificationManager.IMPORTANCE_MIN
-            ).apply {
-                setShowBadge(false)
-            }
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1001, notif, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(1001, notif)
         }
-        val notif = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Isla Dinámica F3 activa")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setOngoing(true)
-            .build()
-        startForeground(1001, notif)
     }
 
     override fun onDestroy() {
