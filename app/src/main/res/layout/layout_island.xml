@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.https://android.com/res/android"
+<LinearLayout xmlns:android="http://schemas."
     android:id="@+id/islandContainer"
     android:layout_width="wrap_content"
     android:layout_height="34dp"
