@@ -24,6 +24,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -41,6 +42,7 @@ class DynamicIslandService : AccessibilityService() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var islandView: View
+    private lateinit var rootWrapper: FrameLayout
     private lateinit var container: LinearLayout
     private lateinit var cameraSpacer: View
     private lateinit var waveContainer: LinearLayout
@@ -105,6 +107,7 @@ class DynamicIslandService : AccessibilityService() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         islandView = LayoutInflater.from(this).inflate(R.layout.layout_island, null)
 
+        rootWrapper = islandView.findViewById(R.id.rootWrapper)
         container = islandView.findViewById(R.id.islandContainer)
         cameraSpacer = islandView.findViewById(R.id.cameraSpacer)
         waveContainer = islandView.findViewById(R.id.waveContainer)
@@ -136,7 +139,7 @@ class DynamicIslandService : AccessibilityService() {
         )
 
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dpToPx(364),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -339,7 +342,7 @@ class DynamicIslandService : AccessibilityService() {
             addTransition(Fade())
             duration = 320
         }
-        TransitionManager.beginDelayedTransition(container, transition)
+        TransitionManager.beginDelayedTransition(rootWrapper, transition)
 
         cameraSpacer.visibility = View.GONE
         waveContainer.visibility = View.GONE
@@ -358,9 +361,9 @@ class DynamicIslandService : AccessibilityService() {
                 height = dpToPx(54)
             }
             container.setPadding(dpToPx(16), dpToPx(16), dpToPx(18), dpToPx(10))
-            container.layoutParams = container.layoutParams.apply {
+            container.layoutParams = (container.layoutParams as FrameLayout.LayoutParams).apply {
                 width = dpToPx(356)
-                height = WindowManager.LayoutParams.WRAP_CONTENT
+                height = FrameLayout.LayoutParams.WRAP_CONTENT
             }
             isSuperExpanded = true
         } else {
@@ -372,9 +375,9 @@ class DynamicIslandService : AccessibilityService() {
                 height = dpToPx(44)
             }
             container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(8))
-            container.layoutParams = container.layoutParams.apply {
-                width = dpToPx(340)
-                height = WindowManager.LayoutParams.WRAP_CONTENT
+            container.layoutParams = (container.layoutParams as FrameLayout.LayoutParams).apply {
+                width = dpToPx(342)
+                height = FrameLayout.LayoutParams.WRAP_CONTENT
             }
             isSuperExpanded = false
         }
@@ -391,7 +394,7 @@ class DynamicIslandService : AccessibilityService() {
             addTransition(Fade())
             duration = 280
         }
-        TransitionManager.beginDelayedTransition(container, transition)
+        TransitionManager.beginDelayedTransition(rootWrapper, transition)
 
         showingNotification = false
         isSuperExpanded = false
@@ -405,8 +408,8 @@ class DynamicIslandService : AccessibilityService() {
             height = dpToPx(22)
         }
         container.setPadding(dpToPx(10), dpToPx(4), dpToPx(12), dpToPx(4))
-        container.layoutParams = container.layoutParams.apply {
-            width = WindowManager.LayoutParams.WRAP_CONTENT
+        container.layoutParams = (container.layoutParams as FrameLayout.LayoutParams).apply {
+            width = FrameLayout.LayoutParams.WRAP_CONTENT
             height = dpToPx(30)
         }
 
