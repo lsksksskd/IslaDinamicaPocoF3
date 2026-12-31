@@ -18,8 +18,17 @@ class IslandNotificationListener : NotificationListenerService() {
 
     private lateinit var mediaSessionManager: MediaSessionManager
 
+    private val controllerCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            pushMediaUpdate(activeController)
+        }
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            pushMediaUpdate(activeController)
+        }
+    }
+
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
-        updateActiveMedia(controllers)
+        bindBestController(controllers)
     }
 
     override fun onListenerConnected() {
@@ -28,51 +37,80 @@ class IslandNotificationListener : NotificationListenerService() {
         val component = ComponentName(this, IslandNotificationListener::class.java)
         try {
             mediaSessionManager.addOnActiveSessionsChangedListener(sessionsListener, component)
-            updateActiveMedia(mediaSessionManager.getActiveSessions(component))
+            bindBestController(mediaSessionManager.getActiveSessions(component))
         } catch (_: Exception) {}
     }
 
-    private fun updateActiveMedia(controllers: List<MediaController>?) {
-        val playing = controllers?.firstOrNull {
+    private fun bindBestController(controllers: List<MediaController>?) {
+        val chosen = controllers?.firstOrNull {
             it.playbackState?.state == PlaybackState.STATE_PLAYING
         } ?: controllers?.firstOrNull()
 
-        activeController = playing
-        if (playing != null) {
-            val meta = playing.metadata
-            val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Reproduciendo música"
-            val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: playing.packageName
-            val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            val isPlaying = playing.playbackState?.state == PlaybackState.STATE_PLAYING
-
-            DynamicIslandService.instance?.showMusic(title, artist, art, isPlaying, playing.packageName)
-        } else {
-            DynamicIslandService.instance?.clearMusic()
+        if (activeController?.sessionToken != chosen?.sessionToken) {
+            try { activeController?.unregisterCallback(controllerCallback) } catch (_: Exception) {}
+            activeController = chosen
+            try { activeController?.registerCallback(controllerCallback) } catch (_: Exception) {}
         }
+        pushMediaUpdate(chosen)
+    }
+
+    private fun pushMediaUpdate(ctrl: MediaController?) {
+        if (ctrl == null) {
+            DynamicIslandService.instance?.clearMusic()
+            return
+        }
+        val state = ctrl.playbackState?.state ?: PlaybackState.STATE_NONE
+        if (state == PlaybackState.STATE_NONE || state == PlaybackState.STATE_STOPPED) {
+            DynamicIslandService.instance?.clearMusic()
+            return
+        }
+
+        val meta = ctrl.metadata
+        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: "Música"
+        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: ""
+        val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+
+        val isPlaying = (state == PlaybackState.STATE_PLAYING)
+        DynamicIslandService.instance?.showMusic(title, artist, art, isPlaying, ctrl.packageName)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val pkg = sbn?.packageName ?: return
-        if (pkg == packageName) return
+        if (pkg == packageName || pkg == "android" || pkg == "com.android.systemui") return
         val notif = sbn.notification ?: return
+
         if (notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
             val component = ComponentName(this, IslandNotificationListener::class.java)
             try {
-                updateActiveMedia(mediaSessionManager.getActiveSessions(component))
+                bindBestController(mediaSessionManager.getActiveSessions(component))
             } catch (_: Exception) {}
             return
         }
 
-        val title = notif.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        val text = notif.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
-        if (title.isBlank()) return
+        // Ignorar resúmenes agrupados ("2 mensajes nuevos")
+        if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+
+        val extras = notif.extras
+        var title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        var text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ?: ""
+
+        if (title.isBlank() || title == "[...]") return
+        if (text == "[...]") text = ""
 
         DynamicIslandService.instance?.showNotification(pkg, title, text)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        try { activeController?.unregisterCallback(controllerCallback) } catch (_: Exception) {}
         if (::mediaSessionManager.isInitialized) {
             mediaSessionManager.removeOnActiveSessionsChangedListener(sessionsListener)
         }

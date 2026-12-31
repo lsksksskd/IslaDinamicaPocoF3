@@ -1,17 +1,23 @@
 package com.poco.isladinamica
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.transition.ChangeBounds
+import android.transition.Fade
 import android.transition.TransitionManager
+import android.transition.TransitionSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -26,19 +32,22 @@ class DynamicIslandService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
     private lateinit var islandView: View
     private lateinit var container: LinearLayout
+    private lateinit var cameraSpacer: View
+    private lateinit var waveContainer: LinearLayout
     private lateinit var textContainer: LinearLayout
     private lateinit var mediaControls: LinearLayout
     private lateinit var ivIcon: ImageView
     private lateinit var tvTitle: TextView
     private lateinit var tvText: TextView
-    private lateinit var tvMiniIndicator: TextView
     private lateinit var btnPrev: ImageButton
     private lateinit var btnPlayPause: ImageButton
     private lateinit var btnNext: ImageButton
 
+    private val waveAnimators = mutableListOf<ObjectAnimator>()
     private val handler = Handler(Looper.getMainLooper())
     private var isExpanded = false
     private var hasMusic = false
+    private var isMusicPlaying = false
     private var lastPackageName: String? = null
 
     private val collapseRunnable = Runnable { collapseIsland() }
@@ -50,15 +59,18 @@ class DynamicIslandService : AccessibilityService() {
         islandView = LayoutInflater.from(this).inflate(R.layout.layout_island, null)
 
         container = islandView.findViewById(R.id.islandContainer)
+        cameraSpacer = islandView.findViewById(R.id.cameraSpacer)
+        waveContainer = islandView.findViewById(R.id.waveContainer)
         textContainer = islandView.findViewById(R.id.textContainer)
         mediaControls = islandView.findViewById(R.id.mediaControls)
         ivIcon = islandView.findViewById(R.id.ivAppIcon)
         tvTitle = islandView.findViewById(R.id.tvTitle)
         tvText = islandView.findViewById(R.id.tvText)
-        tvMiniIndicator = islandView.findViewById(R.id.tvMiniIndicator)
         btnPrev = islandView.findViewById(R.id.btnPrev)
         btnPlayPause = islandView.findViewById(R.id.btnPlayPause)
         btnNext = islandView.findViewById(R.id.btnNext)
+
+        setupWaveAnimations()
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -70,7 +82,7 @@ class DynamicIslandService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 26
+            y = 22
         }
 
         container.setOnClickListener {
@@ -92,10 +104,8 @@ class DynamicIslandService : AccessibilityService() {
             val ctrl = IslandNotificationListener.activeController ?: return@setOnClickListener
             if (ctrl.playbackState?.state == PlaybackState.STATE_PLAYING) {
                 ctrl.transportControls.pause()
-                btnPlayPause.setImageResource(android.R.drawable.ic_media_play)
             } else {
                 ctrl.transportControls.play()
-                btnPlayPause.setImageResource(android.R.drawable.ic_media_pause)
             }
         }
 
@@ -107,13 +117,36 @@ class DynamicIslandService : AccessibilityService() {
         windowManager.addView(islandView, params)
     }
 
+    private fun setupWaveAnimations() {
+        val bars = listOf<View>(
+            islandView.findViewById(R.id.bar1),
+            islandView.findViewById(R.id.bar2),
+            islandView.findViewById(R.id.bar3),
+            islandView.findViewById(R.id.bar4)
+        )
+        bars.forEachIndexed { index, bar ->
+            val anim = ObjectAnimator.ofFloat(bar, "scaleY", 0.35f, 1.15f).apply {
+                duration = (320 + index * 90).toLong()
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+            }
+            waveAnimators.add(anim)
+        }
+    }
+
+    private fun setWaveState(playing: Boolean) {
+        if (playing) {
+            waveAnimators.forEach { if (!it.isStarted) it.start() }
+        } else {
+            waveAnimators.forEach { it.cancel() }
+        }
+    }
+
     fun showNotification(pkg: String, title: String, text: String) {
         handler.post {
             islandView.visibility = View.VISIBLE
             lastPackageName = pkg
-            try {
-                ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg))
-            } catch (_: Exception) {}
+            try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg)) } catch (_: Exception) {}
             tvTitle.text = title
             tvText.text = text
             expandIsland(showMedia = false)
@@ -123,24 +156,29 @@ class DynamicIslandService : AccessibilityService() {
     fun showMusic(title: String, artist: String, art: Bitmap?, isPlaying: Boolean, pkg: String) {
         handler.post {
             hasMusic = true
+            isMusicPlaying = isPlaying
             lastPackageName = pkg
             islandView.visibility = View.VISIBLE
+
             if (art != null) {
                 ivIcon.setImageBitmap(art)
             } else {
-                try {
-                    ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg))
-                } catch (_: Exception) {}
+                try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg)) } catch (_: Exception) {}
             }
+
             tvTitle.text = title
             tvText.text = artist
             btnPlayPause.setImageResource(
                 if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
             )
+
             if (isExpanded) {
+                waveContainer.visibility = View.GONE
                 mediaControls.visibility = View.VISIBLE
             } else {
-                tvMiniIndicator.visibility = View.VISIBLE
+                cameraSpacer.visibility = View.VISIBLE
+                waveContainer.visibility = View.VISIBLE
+                setWaveState(isPlaying)
             }
         }
     }
@@ -148,7 +186,9 @@ class DynamicIslandService : AccessibilityService() {
     fun clearMusic() {
         handler.post {
             hasMusic = false
-            tvMiniIndicator.visibility = View.GONE
+            isMusicPlaying = false
+            setWaveState(false)
+            waveContainer.visibility = View.GONE
             mediaControls.visibility = View.GONE
             if (!isExpanded) islandView.visibility = View.GONE
         }
@@ -156,27 +196,57 @@ class DynamicIslandService : AccessibilityService() {
 
     private fun expandIsland(showMedia: Boolean) {
         handler.removeCallbacks(collapseRunnable)
-        TransitionManager.beginDelayedTransition(container)
-        tvMiniIndicator.visibility = View.GONE
+        val transition = TransitionSet().apply {
+            addTransition(ChangeBounds().setInterpolator(OvershootInterpolator(1.1f)))
+            addTransition(Fade())
+            duration = 320
+        }
+        TransitionManager.beginDelayedTransition(container, transition)
+
+        cameraSpacer.visibility = View.GONE
+        waveContainer.visibility = View.GONE
         textContainer.visibility = View.VISIBLE
         mediaControls.visibility = if (showMedia) View.VISIBLE else View.GONE
+
+        ivIcon.layoutParams = ivIcon.layoutParams.apply {
+            width = dpToPx(42)
+            height = dpToPx(42)
+        }
+        container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(12))
         container.layoutParams = container.layoutParams.apply {
+            width = dpToPx(340)
             height = WindowManager.LayoutParams.WRAP_CONTENT
         }
+
         isExpanded = true
-        handler.postDelayed(collapseRunnable, 5000)
+        handler.postDelayed(collapseRunnable, 4500)
     }
 
     private fun collapseIsland() {
-        TransitionManager.beginDelayedTransition(container)
+        val transition = TransitionSet().apply {
+            addTransition(ChangeBounds().setInterpolator(OvershootInterpolator(0.9f)))
+            addTransition(Fade())
+            duration = 280
+        }
+        TransitionManager.beginDelayedTransition(container, transition)
+
         textContainer.visibility = View.GONE
         mediaControls.visibility = View.GONE
+        ivIcon.layoutParams = ivIcon.layoutParams.apply {
+            width = dpToPx(22)
+            height = dpToPx(22)
+        }
+        container.setPadding(dpToPx(10), dpToPx(4), dpToPx(12), dpToPx(4))
         container.layoutParams = container.layoutParams.apply {
+            width = WindowManager.LayoutParams.WRAP_CONTENT
             height = dpToPx(30)
         }
+
         isExpanded = false
         if (hasMusic) {
-            tvMiniIndicator.visibility = View.VISIBLE
+            cameraSpacer.visibility = View.VISIBLE
+            waveContainer.visibility = View.VISIBLE
+            setWaveState(isMusicPlaying)
         } else {
             islandView.visibility = View.GONE
         }
@@ -190,6 +260,7 @@ class DynamicIslandService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         instance = null
+        setWaveState(false)
         if (::islandView.isInitialized) windowManager.removeView(islandView)
     }
 }
