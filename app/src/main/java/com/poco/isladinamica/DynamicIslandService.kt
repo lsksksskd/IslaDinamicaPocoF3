@@ -3,6 +3,7 @@ package com.poco.isladinamica
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
+import android.app.PendingIntent
 import android.app.NotificationManager
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
@@ -54,7 +55,8 @@ data class SavedNotif(
     val title: String,
     val text: String,
     val avatar: Bitmap?,
-    val time: String
+    val time: String,
+    val contentIntent: PendingIntent? = null
 )
 
 class DynamicIslandService : AccessibilityService() {
@@ -108,6 +110,7 @@ class DynamicIslandService : AccessibilityService() {
     private var musicPkg: String? = null
 
     private var activeClickPkg: String? = null
+    private var activePendingIntent: PendingIntent? = null
     private var waveTick = 0.0
     private var touchStartY = 0f
     private var wasCharging = false
@@ -376,7 +379,7 @@ class DynamicIslandService : AccessibilityService() {
     private fun handleTap() {
         if (historyContainer.visibility == View.VISIBLE) collapseIsland()
         else if (isExpanded) {
-            activeClickPkg?.let { pkg -> packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } }
+            launchTarget(activePendingIntent, activeClickPkg)
             collapseIsland()
         } else if (hasMusic) {
             renderMusicData()
@@ -410,9 +413,17 @@ class DynamicIslandService : AccessibilityService() {
         expandedBars.forEach { it.backgroundTintList = tintList }
     }
 
+    private fun launchTarget(pi: PendingIntent?, pkg: String?) {
+        if (pi != null) {
+            try { pi.send(); return } catch (_: Exception) {}
+        }
+        pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
+    }
+
     private fun renderMusicData() {
         showingSystemAlert = false
         activeClickPkg = musicPkg
+        activePendingIntent = IslandNotificationListener.activeController?.sessionActivity
         ivIcon.imageTintList = null
         if (musicArt != null) ivIcon.setImageBitmap(musicArt)
         else if (musicPkg != null) {
@@ -426,11 +437,11 @@ class DynamicIslandService : AccessibilityService() {
         )
     }
 
-    fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null) {
+    fun showNotification(pkg: String, title: String, text: String, avatar: Bitmap? = null, contentIntent: PendingIntent? = null) {
         handler.post {
             val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             if (savedNotifications.firstOrNull()?.let { it.title == title && it.text == text } != true) {
-                savedNotifications.add(0, SavedNotif(pkg, title, text, avatar, now))
+                savedNotifications.add(0, SavedNotif(pkg, title, text, avatar, now, contentIntent))
                 if (savedNotifications.size > 12) savedNotifications.removeAt(savedNotifications.lastIndex)
             }
             if (historyContainer.visibility == View.VISIBLE) {
@@ -442,6 +453,7 @@ class DynamicIslandService : AccessibilityService() {
             islandView.visibility = View.VISIBLE
             secondaryBubble.visibility = View.GONE
             activeClickPkg = pkg
+            activePendingIntent = contentIntent
             ivIcon.imageTintList = null
             ivIcon.setImageDrawable(null)
             if (avatar != null) ivIcon.setImageBitmap(avatar)
@@ -559,7 +571,7 @@ class DynamicIslandService : AccessibilityService() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dpToPx(6), dpToPx(8), dpToPx(6), dpToPx(8))
                 setOnClickListener {
-                    packageManager.getLaunchIntentForPackage(item.pkg)?.let { startActivity(it) }
+                    launchTarget(item.contentIntent, item.pkg)
                     collapseIsland()
                 }
             }
