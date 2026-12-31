@@ -41,7 +41,7 @@ class IslandNotificationListener : NotificationListenerService() {
         try {
             mediaSessionManager.addOnActiveSessionsChangedListener(sessionsListener, component)
             bindBestController(mediaSessionManager.getActiveSessions(component))
-        } catch (_: Exception) {}
+        } catch (e: Exception) {}
     }
 
     private fun bindBestController(controllers: List<MediaController>?) {
@@ -50,9 +50,9 @@ class IslandNotificationListener : NotificationListenerService() {
         } ?: controllers?.firstOrNull()
 
         if (activeController?.sessionToken != chosen?.sessionToken) {
-            try { activeController?.unregisterCallback(controllerCallback) } catch (_: Exception) {}
+            try { activeController?.unregisterCallback(controllerCallback) } catch (e: Exception) {}
             activeController = chosen
-            try { activeController?.registerCallback(controllerCallback) } catch (_: Exception) {}
+            try { activeController?.registerCallback(controllerCallback) } catch (e: Exception) {}
         }
         pushMediaUpdate(chosen)
     }
@@ -90,7 +90,7 @@ class IslandNotificationListener : NotificationListenerService() {
 
         if (notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
             val component = ComponentName(this, IslandNotificationListener::class.java)
-            try { bindBestController(mediaSessionManager.getActiveSessions(component)) } catch (_: Exception) {}
+            try { bindBestController(mediaSessionManager.getActiveSessions(component)) } catch (e: Exception) {}
             return
         }
 
@@ -132,7 +132,7 @@ class IslandNotificationListener : NotificationListenerService() {
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {}
 
         val progress = extras.getInt(Notification.EXTRA_PROGRESS, -1)
         val maxProgress = extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1)
@@ -154,7 +154,7 @@ class IslandNotificationListener : NotificationListenerService() {
             try {
                 selfCanceledKeys.add(sbn.key)
                 cancelNotification(sbn.key)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {}
         }
     }
 
@@ -168,7 +168,7 @@ class IslandNotificationListener : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        try { activeController?.unregisterCallback(controllerCallback) } catch (_: Exception) {}
+        try { activeController?.unregisterCallback(controllerCallback) } catch (e: Exception) {}
         if (::mediaSessionManager.isInitialized) {
             mediaSessionManager.removeOnActiveSessionsChangedListener(sessionsListener)
         }

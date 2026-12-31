@@ -172,7 +172,7 @@ class DynamicIslandService : AccessibilityService() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
-                    val devName = try { device?.name ?: "Dispositivo Bluetooth" } catch (_: SecurityException) { "Audífonos Bluetooth" }
+                    val devName = try { device?.name ?: "Dispositivo Bluetooth" } catch (e: SecurityException) { "Audífonos Bluetooth" }
                     showSystemEvent(android.R.drawable.stat_sys_data_bluetooth, devName, "Conectado por Bluetooth", "BT", Color.parseColor("#0A84FF"))
                 }
                 Intent.ACTION_USER_PRESENT -> {
@@ -299,7 +299,7 @@ class DynamicIslandService : AccessibilityService() {
         btnClearHistory.setOnClickListener { savedNotifications.clear(); collapseIsland() }
 
         btnAiAssistant.setOnClickListener {
-            try { startActivity(Intent(Intent.ACTION_VOICE_COMMAND).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }) } catch (_: Exception) {}
+            try { startActivity(Intent(Intent.ACTION_VOICE_COMMAND).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }) } catch (e: Exception) {}
             collapseIsland()
         }
 
@@ -349,7 +349,7 @@ class DynamicIslandService : AccessibilityService() {
                     isCameraInUse = false; updatePrivacyIndicator()
                 }
             }, handler)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {}
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
@@ -360,7 +360,7 @@ class DynamicIslandService : AccessibilityService() {
                         updatePrivacyIndicator()
                     }
                 }, handler)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {}
         }
     }
 
@@ -398,7 +398,7 @@ class DynamicIslandService : AccessibilityService() {
                 @Suppress("DEPRECATION")
                 vib.vibrate(25)
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {}
     }
 
     fun applyThemeStyle() {
@@ -484,7 +484,7 @@ class DynamicIslandService : AccessibilityService() {
 
     private fun handleTap() {
         if (isTorchOn && torchCameraId != null) {
-            try { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(torchCameraId!!, false) } catch (_: Exception) {}
+            try { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(torchCameraId!!, false) } catch (e: Exception) {}
             collapseIsland()
             return
         }
@@ -514,7 +514,7 @@ class DynamicIslandService : AccessibilityService() {
 
     private fun launchTarget(pi: PendingIntent?, pkg: String?) {
         if (pi != null) {
-            try { pi.send(); return } catch (_: Exception) {}
+            try { pi.send(); return } catch (e: Exception) {}
         }
         pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
     }
@@ -538,7 +538,7 @@ class DynamicIslandService : AccessibilityService() {
                 if (hsv[2] < 0.45f) hsv[2] = 0.85f
                 if (hsv[1] < 0.35f) hsv[1] = 0.70f
                 accentColor = Color.HSVToColor(hsv)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {}
         }
         val tintList = ColorStateList.valueOf(accentColor)
         miniBars.forEach { it.backgroundTintList = tintList }
@@ -552,7 +552,7 @@ class DynamicIslandService : AccessibilityService() {
         ivIcon.imageTintList = null
         if (musicArt != null) ivIcon.setImageBitmap(musicArt)
         else if (musicPkg != null) {
-            try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(musicPkg!!)) } catch (_: Exception) {}
+            try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(musicPkg!!)) } catch (e: Exception) {}
         }
         updateWaveColorFromBitmap(musicArt)
         tvTitle.text = musicTitle
@@ -587,7 +587,7 @@ class DynamicIslandService : AccessibilityService() {
             if (avatar != null) ivIcon.setImageBitmap(avatar)
             else {
                 try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg)) }
-                catch (_: Exception) { ivIcon.setImageResource(android.R.drawable.sym_def_app_icon) }
+                catch (e: Exception) { ivIcon.setImageResource(android.R.drawable.sym_def_app_icon) }
             }
             tvTitle.text = title
             tvText.text = text
@@ -667,7 +667,7 @@ class DynamicIslandService : AccessibilityService() {
         if (item.avatar != null) target.setImageBitmap(item.avatar)
         else {
             try { target.setImageDrawable(packageManager.getApplicationIcon(item.pkg)) }
-            catch (_: Exception) { target.setImageResource(android.R.drawable.sym_def_app_icon) }
+            catch (e: Exception) { target.setImageResource(android.R.drawable.sym_def_app_icon) }
         }
     }
 
@@ -890,7 +890,7 @@ class DynamicIslandService : AccessibilityService() {
         super.onDestroy()
         instance = null
         setWaveState(false)
-        try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(systemReceiver) } catch (e: Exception) {}
         if (::islandView.isInitialized) windowManager.removeView(islandView)
     }
 }
