@@ -1,12 +1,12 @@
 package com.poco.isladinamica
 
 import android.accessibilityservice.AccessibilityService
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.pm.ServiceInfo
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.session.PlaybackState
 import android.os.Build
@@ -27,6 +27,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import kotlin.math.sin
+import kotlin.random.Random
 
 class DynamicIslandService : AccessibilityService() {
 
@@ -39,6 +41,7 @@ class DynamicIslandService : AccessibilityService() {
     private lateinit var container: LinearLayout
     private lateinit var cameraSpacer: View
     private lateinit var waveContainer: LinearLayout
+    private lateinit var expandedWaveContainer: LinearLayout
     private lateinit var textContainer: LinearLayout
     private lateinit var mediaControls: LinearLayout
     private lateinit var ivIcon: ImageView
@@ -48,14 +51,34 @@ class DynamicIslandService : AccessibilityService() {
     private lateinit var btnPlayPause: ImageButton
     private lateinit var btnNext: ImageButton
 
-    private val waveAnimators = mutableListOf<ObjectAnimator>()
+    private lateinit var miniBars: List<View>
+    private lateinit var expandedBars: List<View>
+
     private val handler = Handler(Looper.getMainLooper())
     private var isExpanded = false
     private var hasMusic = false
     private var isMusicPlaying = false
+    private var waveTick = 0.0
     private var lastPackageName: String? = null
 
     private val collapseRunnable = Runnable { collapseIsland() }
+
+    private val waveLoopRunnable = object : Runnable {
+        override fun run() {
+            if (isMusicPlaying && islandView.visibility == View.VISIBLE) {
+                waveTick += 0.45
+                miniBars.forEachIndexed { i, bar ->
+                    val wave = (sin(waveTick + i * 1.1) + 1.0) * 0.35 + Random.nextDouble(0.15, 0.35)
+                    bar.scaleY = wave.toFloat().coerceIn(0.22f, 1.05f)
+                }
+                expandedBars.forEachIndexed { i, bar ->
+                    val wave = (sin(waveTick + i * 1.3) + 1.0) * 0.35 + Random.nextDouble(0.15, 0.35)
+                    bar.scaleY = wave.toFloat().coerceIn(0.22f, 1.05f)
+                }
+                handler.postDelayed(this, 95)
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -66,6 +89,7 @@ class DynamicIslandService : AccessibilityService() {
         container = islandView.findViewById(R.id.islandContainer)
         cameraSpacer = islandView.findViewById(R.id.cameraSpacer)
         waveContainer = islandView.findViewById(R.id.waveContainer)
+        expandedWaveContainer = islandView.findViewById(R.id.expandedWaveContainer)
         textContainer = islandView.findViewById(R.id.textContainer)
         mediaControls = islandView.findViewById(R.id.mediaControls)
         ivIcon = islandView.findViewById(R.id.ivAppIcon)
@@ -75,7 +99,21 @@ class DynamicIslandService : AccessibilityService() {
         btnPlayPause = islandView.findViewById(R.id.btnPlayPause)
         btnNext = islandView.findViewById(R.id.btnNext)
 
-        setupWaveAnimations()
+        miniBars = listOf(
+            islandView.findViewById(R.id.bar1),
+            islandView.findViewById(R.id.bar2),
+            islandView.findViewById(R.id.bar3),
+            islandView.findViewById(R.id.bar4),
+            islandView.findViewById(R.id.bar5),
+            islandView.findViewById(R.id.bar6)
+        )
+        expandedBars = listOf(
+            islandView.findViewById(R.id.ebar1),
+            islandView.findViewById(R.id.ebar2),
+            islandView.findViewById(R.id.ebar3),
+            islandView.findViewById(R.id.ebar4),
+            islandView.findViewById(R.id.ebar5)
+        )
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -123,29 +161,32 @@ class DynamicIslandService : AccessibilityService() {
         windowManager.addView(islandView, params)
     }
 
-    private fun setupWaveAnimations() {
-        val bars = listOf<View>(
-            islandView.findViewById(R.id.bar1),
-            islandView.findViewById(R.id.bar2),
-            islandView.findViewById(R.id.bar3),
-            islandView.findViewById(R.id.bar4)
-        )
-        bars.forEachIndexed { index, bar ->
-            val anim = ObjectAnimator.ofFloat(bar, "scaleY", 0.35f, 1.15f).apply {
-                duration = (320 + index * 90).toLong()
-                repeatMode = ValueAnimator.REVERSE
-                repeatCount = ValueAnimator.INFINITE
-            }
-            waveAnimators.add(anim)
+    private fun setWaveState(playing: Boolean) {
+        handler.removeCallbacks(waveLoopRunnable)
+        if (playing) {
+            handler.post(waveLoopRunnable)
+        } else {
+            miniBars.forEach { it.scaleY = 0.25f }
+            expandedBars.forEach { it.scaleY = 0.25f }
         }
     }
 
-    private fun setWaveState(playing: Boolean) {
-        if (playing) {
-            waveAnimators.forEach { if (!it.isStarted) it.start() }
-        } else {
-            waveAnimators.forEach { it.cancel() }
+    private fun updateWaveColorFromBitmap(bmp: Bitmap?) {
+        var accentColor = Color.parseColor("#1DB954")
+        if (bmp != null) {
+            try {
+                val scaled = Bitmap.createScaledBitmap(bmp, 1, 1, true)
+                val pixel = scaled.getPixel(0, 0)
+                val hsv = FloatArray(3)
+                Color.colorToHSV(pixel, hsv)
+                if (hsv[2] < 0.45f) hsv[2] = 0.85f
+                if (hsv[1] < 0.35f) hsv[1] = 0.70f
+                accentColor = Color.HSVToColor(hsv)
+            } catch (_: Exception) {}
         }
+        val tintList = ColorStateList.valueOf(accentColor)
+        miniBars.forEach { it.backgroundTintList = tintList }
+        expandedBars.forEach { it.backgroundTintList = tintList }
     }
 
     fun showNotification(pkg: String, title: String, text: String) {
@@ -171,6 +212,7 @@ class DynamicIslandService : AccessibilityService() {
             } else {
                 try { ivIcon.setImageDrawable(packageManager.getApplicationIcon(pkg)) } catch (_: Exception) {}
             }
+            updateWaveColorFromBitmap(art)
 
             tvTitle.text = title
             tvText.text = artist
@@ -180,12 +222,14 @@ class DynamicIslandService : AccessibilityService() {
 
             if (isExpanded) {
                 waveContainer.visibility = View.GONE
+                expandedWaveContainer.visibility = View.VISIBLE
                 mediaControls.visibility = View.VISIBLE
             } else {
                 cameraSpacer.visibility = View.VISIBLE
                 waveContainer.visibility = View.VISIBLE
-                setWaveState(isPlaying)
+                expandedWaveContainer.visibility = View.GONE
             }
+            setWaveState(isPlaying)
         }
     }
 
@@ -195,6 +239,7 @@ class DynamicIslandService : AccessibilityService() {
             isMusicPlaying = false
             setWaveState(false)
             waveContainer.visibility = View.GONE
+            expandedWaveContainer.visibility = View.GONE
             mediaControls.visibility = View.GONE
             if (!isExpanded) islandView.visibility = View.GONE
         }
@@ -212,11 +257,12 @@ class DynamicIslandService : AccessibilityService() {
         cameraSpacer.visibility = View.GONE
         waveContainer.visibility = View.GONE
         textContainer.visibility = View.VISIBLE
+        expandedWaveContainer.visibility = if (showMedia) View.VISIBLE else View.GONE
         mediaControls.visibility = if (showMedia) View.VISIBLE else View.GONE
 
         ivIcon.layoutParams = ivIcon.layoutParams.apply {
-            width = dpToPx(42)
-            height = dpToPx(42)
+            width = dpToPx(44)
+            height = dpToPx(44)
         }
         container.setPadding(dpToPx(14), dpToPx(12), dpToPx(16), dpToPx(12))
         container.layoutParams = container.layoutParams.apply {
@@ -225,7 +271,8 @@ class DynamicIslandService : AccessibilityService() {
         }
 
         isExpanded = true
-        handler.postDelayed(collapseRunnable, 4500)
+        if (showMedia) setWaveState(isMusicPlaying)
+        handler.postDelayed(collapseRunnable, 5000)
     }
 
     private fun collapseIsland() {
@@ -237,6 +284,7 @@ class DynamicIslandService : AccessibilityService() {
         TransitionManager.beginDelayedTransition(container, transition)
 
         textContainer.visibility = View.GONE
+        expandedWaveContainer.visibility = View.GONE
         mediaControls.visibility = View.GONE
         ivIcon.layoutParams = ivIcon.layoutParams.apply {
             width = dpToPx(22)
