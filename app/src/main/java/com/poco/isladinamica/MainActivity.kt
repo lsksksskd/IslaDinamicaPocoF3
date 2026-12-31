@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -45,6 +46,12 @@ class MainActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(this, "No requiere permiso extra en esta versión", Toast.LENGTH_SHORT).show()
             }
+        }
+
+        val switchHide = findViewById<Switch>(R.id.switchHideSystem)
+        switchHide.isChecked = prefs.getBoolean("hide_system_notifs", true)
+        switchHide.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("hide_system_notifs", isChecked).apply()
         }
 
         val tvPosY = findViewById<TextView>(R.id.tvPosY)

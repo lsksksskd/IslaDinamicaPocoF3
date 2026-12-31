@@ -20,6 +20,7 @@ class IslandNotificationListener : NotificationListenerService() {
     }
 
     private lateinit var mediaSessionManager: MediaSessionManager
+    private val selfCanceledKeys = mutableSetOf<String>()
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -125,10 +126,19 @@ class IslandNotificationListener : NotificationListenerService() {
         } catch (_: Exception) {}
 
         DynamicIslandService.instance?.showNotification(pkg, title, text, avatar, notif.contentIntent, sbn.key)
+
+        val prefs = getSharedPreferences("island_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("hide_system_notifs", true)) {
+            try {
+                selfCanceledKeys.add(sbn.key)
+                cancelNotification(sbn.key)
+            } catch (_: Exception) {}
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
+        if (selfCanceledKeys.remove(key)) return
         val pkg = sbn.packageName ?: return
         val title = sbn.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
         DynamicIslandService.instance?.removeNotificationByKeyOrTitle(key, pkg, title)

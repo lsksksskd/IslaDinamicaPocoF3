@@ -51,6 +51,16 @@
             android:text="4. Permiso Audífonos Bluetooth"
             android:layout_marginBottom="20dp" />
 
+        <Switch
+            android:id="@+id/switchHideSystem"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Reemplazar notificaciones originales (evitar duplicados)"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:checked="true"
+            android:layout_marginBottom="18dp" />
+
         <TextView
             android:id="@+id/tvPosY"
             android:layout_width="wrap_content"
